@@ -20,8 +20,25 @@ const DEV_KEYS: Record<Provider, string> = import.meta.env.DEV
   : { gemini: '', openai: '', grok: '' }
 const ls = (k: string) => localStorage.getItem(k) ?? ''
 const TEST = new URLSearchParams(location.search).has('test') // feed test clips instead of the mic
-// Avaturn sample (TalkingHead repo): free for NON-commercial use only. Phase 6 swaps in our own characters.
-const AV = { url: './avatars/avaturn.glb', baseline: { headRotateX: -0.05, eyeBlinkLeft: 0.15, eyeBlinkRight: 0.15 } }
+// avaturn: TalkingHead repo sample, free for NON-commercial use only. Default.
+// simple: our own MPFB build (CC0 assets, 1.5 MB), recipe in tools/avatar.
+// custom: the learner's own GLB (e.g. from a selfie at avaturn.me), kept in IndexedDB.
+type AvatarCfg = { label: string; baseline: Record<string, number>; happy?: Record<string, number> }
+const AVATARS: Record<string, AvatarCfg> = {
+  avaturn: { label: 'Realistic (default)', baseline: { headRotateX: -0.05, eyeBlinkLeft: 0.15, eyeBlinkRight: 0.15 } },
+  simple: {
+    label: 'Simple 3D (light)',
+    baseline: { headRotateX: -0.05 },
+    // MPFB smile shape is weaker and closed-lipped: more smile/upper lip, less eye squint.
+    happy: {
+      mouthSmile: 0.8, mouthSmileLeft: 0.15, mouthSmileRight: 0.15, mouthUpperUpLeft: 0.25, mouthUpperUpRight: 0.25,
+      mouthDimpleLeft: 0.25, mouthDimpleRight: 0.25, mouthStretchLeft: 0.1, mouthStretchRight: 0.1,
+      cheekSquintLeft: 0.35, cheekSquintRight: 0.35, eyeSquintLeft: 0.05, eyeSquintRight: 0.05, browInnerUp: 0.15,
+    },
+  },
+  custom: { label: 'My own avatar (.glb)', baseline: { headRotateX: -0.05 } },
+}
+const CUSTOM_FILE = 'avatar.glb'
 
 type Line = { who: 'you' | 'tutor'; text: string }
 type Call = { sendAudio(p: ArrayBuffer): void; sendText(t: string): void; micOff(): void; close(): void }
@@ -64,13 +81,54 @@ export default function App() {
   const [lines, setLines] = useState<Line[]>([])
   const [cost, setCost] = useState(0)
 
+  const [avId, setAvId] = useState(() => (ls('bolo.avatar') in AVATARS ? ls('bolo.avatar') : 'avaturn'))
+  const [avVer, setAvVer] = useState(0) // bump = reload (new custom file)
+  const fileRef = useRef<HTMLInputElement>(null)
+
+  function pickAvatar(id: string) {
+    localStorage.setItem('bolo.avatar', id)
+    setAvId(id)
+    setAvVer((v) => v + 1)
+  }
+
   useEffect(() => {
     let a: Avatar | null = null
-    createAvatar(stageRef.current!, AV.url, setSpeaking, AV.baseline)
-      .then((x) => ((avatar.current = a = x), setStatus('idle')))
-      .catch((e) => setError('Avatar failed: ' + e.message))
-    return () => a?.dispose()
-  }, [])
+    let dead = false
+    let url = ''
+    setStatus('loading')
+    ;(async () => {
+      const file = avId === 'custom' ? await store.fileGet(CUSTOM_FILE) : null
+      if (avId === 'custom' && !file) throw new Error('no file uploaded yet')
+      url = file ? URL.createObjectURL(file) : `./avatars/${avId}.glb`
+      const cfg = AVATARS[avId]
+      const x = await createAvatar(stageRef.current!, url, setSpeaking, cfg.baseline, cfg.happy)
+      if (dead) return x.dispose()
+      avatar.current = a = x
+      setStatus('idle')
+    })()
+      .catch((e) => {
+        if (dead) return
+        if (avId === 'avaturn') return setError('Avatar failed: ' + e.message)
+        // A custom GLB must be TalkingHead-ready (Mixamo-style bones + ARKit/Oculus blend shapes); fall back.
+        console.warn('avatar load failed', e)
+        setError(avId === 'custom' ? "That avatar file didn't work (it must be a TalkingHead-ready .glb). Back to the default." : 'Avatar failed: ' + e.message)
+        pickAvatar('avaturn')
+      })
+      .finally(() => url.startsWith('blob:') && URL.revokeObjectURL(url))
+    return () => {
+      dead = true
+      a?.dispose()
+      avatar.current = null
+    }
+  }, [avId, avVer])
+
+  async function uploadAvatar(f: File | undefined) {
+    if (!f) return
+    if (!/\.glb$/i.test(f.name)) return setError('Please choose a .glb file')
+    await store.fileSet(CUSTOM_FILE, f)
+    setError('')
+    pickAvatar('custom')
+  }
 
   function pickProvider(p: Provider) {
     localStorage.setItem('bolo.provider', p)
@@ -362,6 +420,40 @@ export default function App() {
                 ))}
               </select>
             </div>
+            <label className="block">
+              Tutor avatar
+              <select
+                value={avId}
+                onChange={async (e) => {
+                  const id = e.target.value
+                  if (id === 'custom' && !(await store.fileGet(CUSTOM_FILE))) fileRef.current?.click()
+                  else pickAvatar(id)
+                }}
+                className="mt-1 w-full rounded bg-slate-900 px-2 py-1.5"
+              >
+                {Object.entries(AVATARS).map(([id, a]) => (
+                  <option key={id} value={id}>{a.label}</option>
+                ))}
+              </select>
+            </label>
+            <input ref={fileRef} type="file" accept=".glb,model/gltf-binary" hidden onChange={(e) => (uploadAvatar(e.target.files?.[0]), (e.target.value = ''))} />
+            <details className="text-xs opacity-80">
+              <summary className="cursor-pointer">Make your own avatar</summary>
+              <ol className="mt-1 list-decimal space-y-1 pl-4">
+                <li>
+                  From a selfie: open <a href="https://avaturn.me" className="underline">avaturn.me</a>, create your avatar, then download it as{' '}
+                  <b>GLB</b> (free for personal use).
+                </li>
+                <li>
+                  Or build one in Blender (free, CC0 assets) with our{' '}
+                  <a href="https://github.com/jawadtrader22/bolo-ai/tree/main/tools/avatar" className="underline">recipe</a>.
+                </li>
+                <li>
+                  <button onClick={() => fileRef.current?.click()} className="underline">Upload the .glb</button> — it stays on this phone.
+                  It needs a Mixamo-style skeleton and ARKit + viseme blend shapes for lip-sync.
+                </li>
+              </ol>
+            </details>
             </>
           }
         />

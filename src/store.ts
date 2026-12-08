@@ -164,3 +164,19 @@ export function importBackup(json: string) {
   if (!o['bolo.profiles']) throw new Error('Not a Bolo AI backup')
   for (const [k, v] of Object.entries(o)) if (k.startsWith('bolo.')) localStorage.setItem(k, v)
 }
+
+// Big files (a learner's own avatar GLB, 10–20 MB) don't fit localStorage → IndexedDB, one store, keyed by name.
+// Not part of the text backup.
+const req = <T,>(r: IDBRequest<T>) =>
+  new Promise<T>((ok, fail) => {
+    r.onsuccess = () => ok(r.result)
+    r.onerror = () => fail(r.error)
+  })
+const db = () => {
+  const r = indexedDB.open('bolo', 1)
+  r.onupgradeneeded = () => r.result.createObjectStore('files')
+  return req(r)
+}
+const files = async (mode: IDBTransactionMode = 'readonly') => (await db()).transaction('files', mode).objectStore('files')
+export const fileGet = async (k: string) => req<Blob | undefined>((await files()).get(k))
+export const fileSet = async (k: string, v: Blob) => void (await req((await files('readwrite')).put(v, k)))

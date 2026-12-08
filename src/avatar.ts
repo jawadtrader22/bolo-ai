@@ -34,7 +34,7 @@ export const HAPPY = {
 
 // One TalkingHead per call screen. Model audio is streamed in as 16-bit PCM;
 // lip-sync comes from HeadAudio (audio-driven), since realtime models give no viseme timings.
-export async function createAvatar(el: HTMLElement, url: string, onSpeaking: (on: boolean) => void, baseline: Record<string, number> = {}) {
+export async function createAvatar(el: HTMLElement, url: string, onSpeaking: (on: boolean) => void, baseline: Record<string, number> = {}, happyOverride: Record<string, number> = {}) {
   const head = new TalkingHead(el, {
     lipsyncModules: [], // text-driven lip-sync unused
     // Fixed 24 kHz context (Gemini + OpenAI realtime both output 24 kHz PCM). Without it, streamStart()
@@ -51,11 +51,19 @@ export async function createAvatar(el: HTMLElement, url: string, onSpeaking: (on
     avatarIdleEyeContact: 0.6, // looks at learner more, feels like a call
     avatarSpeakingEyeContact: 0.8,
   })
-  await head.showAvatar({ url, body: 'F', avatarMood: 'happy', lipsyncLang: 'en', baseline })
+  try {
+    await head.showAvatar({ url, body: 'F', avatarMood: 'happy', lipsyncLang: 'en', baseline })
+  } catch (e) {
+    // bad/incompatible GLB (e.g. a learner's own upload): leave nothing behind
+    head.stop()
+    head.renderer.domElement.remove()
+    head.audioCtx.close()
+    throw e
+  }
   // Warmer "happy" than TalkingHead's default (smile 0.2): real smile, smiling eyes, dimples.
   // Mood baseline wins over avatar baseline, so tune the mood itself. Visemes still add on top while talking.
   const happy = head.animMoods.happy
-  happy.baseline = { ...happy.baseline, ...HAPPY }
+  happy.baseline = { ...happy.baseline, ...HAPPY, ...happyOverride }
   head.setMood('happy')
   await setRoom(head, './env/wooden_lounge.hdr')
   if (import.meta.env.DEV) (window as any).head = head // live tuning from devtools
@@ -104,7 +112,7 @@ export async function createAvatar(el: HTMLElement, url: string, onSpeaking: (on
       if (rate) head.streamStop()
       head.stop()
       head.audioCtx.close()
-      el.replaceChildren()
+      head.renderer.domElement.remove() // only our canvas: the next avatar may already be in el
     },
   }
 }

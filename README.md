@@ -20,6 +20,7 @@ Have real voice calls with Aria, a 3D tutor who lip-syncs, blinks, listens when 
 - **Memory** — each lesson is summarised (mistakes, new words, level) and revisited next time
 - **14 role-plays** — job interview, café, doctor, airport, visa interview, small talk…
 - **Tutor style** — speed, accent (US/UK/AU/IN), reply length, mood, native-language hints, subtitles
+- **Choose your tutor's avatar** — realistic (default), a light CC0 one, or upload your own `.glb` (e.g. made from a selfie at [avaturn.me](https://avaturn.me)); it stays on the phone
 - **Profiles** — one per learner, CEFR "Test me" placement, kid-safe mode under 13, streaks
 - **Live cost meter** — see what each call costs on your own key
 - **Backup & restore** — learners and lessons as one text backup (API keys never included)
@@ -44,6 +45,8 @@ npm run build
 npx cap sync android
 cd android-app && ./gradlew assembleDebug
 ```
+
+Avatars: `tools/avatar/` rebuilds the light avatar in Blender 5.3 + [MPFB](https://static.makehumancommunity.org/mpfb.html) (headless, see the script headers): `blender --background --python build_avatar.py -- aria.json`, then `npx @gltf-transform/cli optimize out/aria.glb ../../public/avatars/simple.glb --compress meshopt --texture-compress webp --texture-size 2048`. Your own avatar needs a Mixamo-style skeleton plus ARKit and Oculus viseme blend shapes ([TalkingHead avatar requirements](https://github.com/met4citizen/TalkingHead#appendix-a-create-your-own-3d-avatar)).
 
 For development you can prefill keys in `.env.development.local` (see `.env.development.local.example`). Dev keys are never included in production builds.
 
@@ -70,5 +73,6 @@ Code: [MIT](LICENSE).
 
 Third-party assets keep their own licenses:
 - `public/avatars/avaturn.glb` — sample avatar from the TalkingHead project, made with Avaturn; **free for non-commercial use only**. Replace it before any commercial use.
+- `public/avatars/simple.glb` — built with MPFB from MakeHuman assets, TalkingHead's MPFB rig and Mika Suominen's viseme/face-unit packs, all CC0.
 - `public/env/wooden_lounge.hdr` and `room-bg.jpg` — [Poly Haven](https://polyhaven.com/a/wooden_lounge), CC0.
 - TalkingHead and HeadAudio — MIT.

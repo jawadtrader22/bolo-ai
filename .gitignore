@@ -9,3 +9,5 @@ public/test-audio/
 keystore.properties
 *.jks
 .claude/settings.local.json
+
+*.tsbuildinfo
