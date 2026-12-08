@@ -35,7 +35,7 @@ export default function Home({ profile, profiles, sessions, saving, onSwitch, on
   const last = sessions[0]
 
   return (
-    <div className="absolute inset-x-3 top-12 max-h-[58dvh] space-y-3 overflow-y-auto rounded-2xl bg-black/60 p-4 text-sm backdrop-blur">
+    <div className="absolute inset-x-3 bottom-24 max-h-[48dvh] space-y-3 overflow-y-auto rounded-2xl bg-black/60 p-4 text-sm backdrop-blur">
       <div className="flex items-center gap-2">
         <h1 className="flex-1 text-lg font-semibold">Hi, {profile.name} 👋{days > 1 && <span className="ml-2 text-sm text-amber-300">🔥 {days}</span>}</h1>
         <span className="rounded-full bg-emerald-600/80 px-2 py-0.5 text-xs">{profile.level === 'test' ? 'Level: finding out' : profile.level}</span>
@@ -127,6 +127,10 @@ export default function Home({ profile, profiles, sessions, saving, onSwitch, on
         <label className="mt-1 flex items-center gap-2 text-xs">
           <input type="checkbox" checked={prefs.subtitles} onChange={(e) => set('subtitles', e.target.checked)} />
           Show subtitles during the call
+        </label>
+        <label className="mt-1 flex items-center gap-2 text-xs">
+          <input type="checkbox" checked={prefs.motion} onChange={(e) => set('motion', e.target.checked)} />
+          Motion effects (tilt your phone, she follows)
         </label>
       </details>
 

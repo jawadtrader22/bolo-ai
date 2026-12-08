@@ -25,10 +25,13 @@ export type Prefs = {
   personality: 'friendly' | 'formal' | 'funny'
   nativeHelp: boolean
   subtitles: boolean
+  motion: boolean
   scenario: string
 }
 export const DEFAULT_PREFS: Prefs = {
-  speed: 'normal', accent: 'any', correction: 'gentle', replies: 'short', personality: 'friendly', nativeHelp: true, subtitles: true, scenario: 'Free talk',
+  speed: 'normal', accent: 'any', correction: 'gentle', replies: 'short', personality: 'friendly', nativeHelp: true, subtitles: true,
+  motion: !matchMedia('(prefers-reduced-motion: reduce)').matches, // OS default; the learner's toggle wins
+  scenario: 'Free talk',
 }
 export const prefsOf = (p: Profile): Prefs => ({ ...DEFAULT_PREFS, ...p.prefs })
 export const SPEED_RATE = { slow: 0.85, normal: 1, fast: 1.15 } // OpenAI/Grok audio speed

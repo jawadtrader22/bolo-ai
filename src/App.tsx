@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { createAvatar, type Avatar } from './avatar'
+import { FACE_Y, createAvatar, type Avatar } from './avatar'
 import { startMic } from './mic'
 import { GEMINI_RATE, GEMINI_VOICES, connectGemini, defaultLiveModel, listLiveModels, notesPrompt, summarizeCall } from './gemini'
 import { RT_RATE, RT_VOICES, connectRealtime, listRtModels, summarizeRt } from './realtime'
@@ -37,6 +37,9 @@ export default function App() {
   const transcript = useRef<Line[]>([]) // whole call, for the end-of-call notes
   const callStart = useRef(0)
   const costRef = useRef(0)
+  const subsRef = useRef<HTMLDivElement>(null)
+  const bgRef = useRef<HTMLDivElement>(null)
+  const stick = useRef(true) // subtitles follow the newest line unless the learner scrolled up
   const callProvider = useRef<Provider>('gemini') // provider + key used for this call's notes
   const callKey = useRef('')
 
@@ -92,6 +95,47 @@ export default function App() {
     return () => void (stale = true)
   }, [provider, apiKey])
 
+  // Move the camera so the face stays clear of the panel shown in each state.
+  useEffect(() => {
+    avatar.current?.head.setView('upper', { cameraY: status === 'live' || status === 'connecting' ? FACE_Y.call : FACE_Y.idle })
+  }, [status])
+
+  // Tilt parallax: room photo slides against the tilt, Aria glances toward it. Gyro only, no permission on Android.
+  // ponytail: lookAt throttled to ~1/s; continuous head tracking would fight her own idle/eye-contact animation.
+  const FACE_TOP = 0.28 // eye line as a fraction of screen height (see FACE_Y)
+  const motion = profile ? store.prefsOf(profile).motion : false
+  useEffect(() => {
+    const bg = bgRef.current
+    if (!motion || !bg) return
+    let last = 0
+    let lx = 0
+    let ly = 0
+    const clamp = (v: number) => Math.max(-1, Math.min(1, v))
+    const on = (e: DeviceOrientationEvent) => {
+      if (e.gamma == null || e.beta == null) return
+      const x = clamp(e.gamma / 25) // left/right tilt
+      const y = clamp((e.beta - 50) / 25) // forward/back around a usual holding angle
+      bg.style.transform = `translate3d(${-x * 16}px, ${-y * 12}px, 0)`
+      const now = Date.now()
+      if (now - last > 1000 && Math.hypot(x - lx, y - ly) > 0.3) {
+        last = now
+        lx = x
+        ly = y
+        avatar.current?.head.lookAt(innerWidth * (0.5 + x * 0.12), innerHeight * (FACE_TOP + y * 0.08), 600) // small glance, ~10°
+      }
+    }
+    addEventListener('deviceorientation', on)
+    return () => {
+      removeEventListener('deviceorientation', on)
+      bg.style.transform = ''
+    }
+  }, [motion])
+
+  useEffect(() => {
+    const d = subsRef.current
+    if (d && stick.current) d.scrollTop = d.scrollHeight
+  }, [lines])
+
   const say = (who: Line['who'], text: string) => {
     const t = transcript.current
     if (t[t.length - 1]?.who === who) t[t.length - 1] = { who, text: t[t.length - 1].text + text }
@@ -99,7 +143,7 @@ export default function App() {
     setLines((ls) => {
       const last = ls[ls.length - 1]
       if (last?.who === who) return [...ls.slice(0, -1), { who, text: last.text + text }]
-      return [...ls.slice(-30), { who, text }]
+      return [...ls.slice(-60), { who, text }]
     })
   }
 
@@ -107,6 +151,7 @@ export default function App() {
     if (!profile) return
     setError('')
     setLines([])
+    stick.current = true
     setCost(0)
     costRef.current = 0
     transcript.current = []
@@ -256,7 +301,8 @@ export default function App() {
 
   const live = status === 'live'
   return (
-    <div className="relative h-dvh w-full overflow-hidden bg-cover bg-center bg-[#3a2a1c]" style={{ backgroundImage: "url('./env/room-bg.jpg')" }}>
+    <div className="relative h-dvh w-full overflow-hidden bg-[#3a2a1c]">
+      <div ref={bgRef} className="absolute -inset-6 bg-cover bg-center transition-transform duration-300 ease-out" style={{ backgroundImage: "url('./env/room-bg.jpg')" }} />
       <div ref={stageRef} className="absolute inset-0" />
 
       <div className="absolute top-0 inset-x-0 flex items-center justify-between p-3 pt-[max(0.75rem,env(safe-area-inset-top))] text-xs">
@@ -322,8 +368,15 @@ export default function App() {
       )}
 
       {status !== 'idle' && (!profile || store.prefsOf(profile).subtitles) && (
-      <div className="absolute inset-x-0 bottom-28 max-h-[30dvh] space-y-1 overflow-y-auto px-3">
-        {lines.slice(-4).map((l, i) => (
+      <div
+        ref={subsRef}
+        onScroll={(e) => {
+          const d = e.currentTarget
+          stick.current = d.scrollHeight - d.scrollTop - d.clientHeight < 40 // user scrolled up = stop auto-follow
+        }}
+        className="absolute inset-x-0 bottom-24 max-h-[36dvh] space-y-1.5 overflow-y-auto overscroll-contain scroll-smooth px-3 pt-10 [mask-image:linear-gradient(to_bottom,transparent,black_2.5rem)]"
+      >
+        {lines.map((l, i) => (
           <p key={i} className={`w-fit max-w-[90%] rounded-lg px-3 py-1.5 text-sm ${l.who === 'you' ? 'ml-auto bg-violet-600' : 'bg-white text-slate-900'}`}>
             {l.text}
           </p>

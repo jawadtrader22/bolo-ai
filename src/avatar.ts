@@ -24,6 +24,14 @@ async function setRoom(head: any, hdrUrl: string) {
   })
 }
 
+// Camera height per screen state. Measured eye line on a 375x812 portrait: 0.5 → ~23% from top, 0.3 → ~33%.
+// Keeps the face above the Home sheet (idle) and above the subtitles (call).
+export const FACE_Y = { idle: 0.5, call: 0.3 }
+export const HAPPY = {
+  mouthSmile: 0.75, cheekSquintLeft: 0.4, cheekSquintRight: 0.4, eyeSquintLeft: 0.15, eyeSquintRight: 0.15,
+  mouthDimpleLeft: 0.2, mouthDimpleRight: 0.2, mouthUpperUpLeft: 0.08, mouthUpperUpRight: 0.08, browInnerUp: 0.12,
+}
+
 // One TalkingHead per call screen. Model audio is streamed in as 16-bit PCM;
 // lip-sync comes from HeadAudio (audio-driven), since realtime models give no viseme timings.
 export async function createAvatar(el: HTMLElement, url: string, onSpeaking: (on: boolean) => void, baseline: Record<string, number> = {}) {
@@ -34,7 +42,7 @@ export async function createAvatar(el: HTMLElement, url: string, onSpeaking: (on
     audioCtx: new AudioContext({ sampleRate: 24000 }),
     cameraView: 'upper', // video-call framing: face + shoulders
     cameraDistance: 0.6, // pull back so portrait phones don't crop the face
-    cameraY: -0.1,
+    cameraY: FACE_Y.idle, // face high on screen; UI panels live below it
     avatarMood: 'happy',
     modelFPS: 30,
     lightAmbientIntensity: 0, // room HDRI does the fill light
@@ -44,6 +52,11 @@ export async function createAvatar(el: HTMLElement, url: string, onSpeaking: (on
     avatarSpeakingEyeContact: 0.8,
   })
   await head.showAvatar({ url, body: 'F', avatarMood: 'happy', lipsyncLang: 'en', baseline })
+  // Warmer "happy" than TalkingHead's default (smile 0.2): real smile, smiling eyes, dimples.
+  // Mood baseline wins over avatar baseline, so tune the mood itself. Visemes still add on top while talking.
+  const happy = head.animMoods.happy
+  happy.baseline = { ...happy.baseline, ...HAPPY }
+  head.setMood('happy')
   await setRoom(head, './env/wooden_lounge.hdr')
   if (import.meta.env.DEV) (window as any).head = head // live tuning from devtools
 
