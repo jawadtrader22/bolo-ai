@@ -5,6 +5,7 @@ import { GEMINI_RATE, GEMINI_VOICES, connectGemini, defaultLiveModel, listLiveMo
 import { RT_RATE, RT_VOICES, connectRealtime, listRtModels, summarizeRt } from './realtime'
 import Onboarding from './Onboarding'
 import Home from './Home'
+import Menu from './Menu'
 import * as store from './store'
 
 type Provider = 'gemini' | 'openai' | 'grok'
@@ -80,6 +81,11 @@ export default function App() {
   const [speaking, setSpeaking] = useState(false)
   const [lines, setLines] = useState<Line[]>([])
   const [cost, setCost] = useState(0)
+  const [menuOpen, setMenuOpen] = useState(false)
+  // One saved key per provider, so the learner can switch provider later without re-pasting.
+  const keyOf = (p: Provider) => ls(`key.${p}`) || (p === 'gemini' ? ls('geminiKey') : '') || DEV_KEYS[p]
+  const [savedKeys, setSavedKeys] = useState(() => ({ gemini: keyOf('gemini'), openai: keyOf('openai'), grok: keyOf('grok') }))
+  const [drafts, setDrafts] = useState(savedKeys)
 
   const [avId, setAvId] = useState(() => (ls('bolo.avatar') in AVATARS ? ls('bolo.avatar') : 'avaturn'))
   const [avVer, setAvVer] = useState(0) // bump = reload (new custom file)
@@ -130,10 +136,18 @@ export default function App() {
     pickAvatar('custom')
   }
 
+  function saveKey(p: Provider, k: string) {
+    if (k) localStorage.setItem(`key.${p}`, k)
+    else localStorage.removeItem(`key.${p}`)
+    setSavedKeys((s) => ({ ...s, [p]: k }))
+    setDrafts((d) => ({ ...d, [p]: k }))
+    if (p === provider) (setApiKey(k), setModels([]))
+  }
+
   function pickProvider(p: Provider) {
     localStorage.setItem('bolo.provider', p)
     setProvider(p)
-    setApiKey(ls(`key.${p}`) || DEV_KEYS[p])
+    setApiKey(savedKeys[p])
     setModel(ls(`model.${p}`))
     setVoice(ls(`voice.${p}`) || PROVIDERS[p].voices[0])
     setModels([])
@@ -204,7 +218,6 @@ export default function App() {
     costRef.current = 0
     transcript.current = []
     setStatus('connecting')
-    localStorage.setItem(`key.${provider}`, apiKey)
     localStorage.setItem(`model.${provider}`, model)
     localStorage.setItem(`voice.${provider}`, voice)
     callProvider.current = provider
@@ -274,7 +287,7 @@ export default function App() {
     transcript.current = []
     if (lines.filter((l) => l.who === 'you').length < 2) return // nothing worth remembering
     setSaving(true)
-    const base = { profileId: p.id, at: Date.now(), minutes, cost: costRef.current }
+    const base = { profileId: p.id, at: Date.now(), minutes, cost: costRef.current, scenario: store.prefsOf(p).scenario }
     try {
       const text = lines.map((l) => `${l.who === 'you' ? 'Learner' : 'Tutor'}: ${l.text}`).join('\n')
       const prompt = notesPrompt(text)
@@ -371,49 +384,80 @@ export default function App() {
       )}
 
       {status === 'idle' && profile && !adding && (
-        <Home
+        <>
+          <Home profile={profile} sessions={sessions} saving={saving} onPrefs={updatePrefs} />
+          <button
+            onClick={() => setMenuOpen(true)}
+            aria-label="Menu"
+            className="absolute right-3 top-[max(0.75rem,env(safe-area-inset-top))] z-30 grid size-10 place-items-center rounded-full bg-black/40 text-xl backdrop-blur"
+          >
+            ⋮
+          </button>
+        </>
+      )}
+
+      {menuOpen && profile && !adding && status === 'idle' && (
+        <Menu
           profile={profile}
           profiles={profiles}
           sessions={sessions}
-          saving={saving}
-          onSwitch={switchProfile}
-          onNew={() => setAdding(true)}
-          onDelete={deleteProfile}
+          onClose={() => setMenuOpen(false)}
           onPrefs={updatePrefs}
+          onSwitch={switchProfile}
+          onNew={() => (setMenuOpen(false), setAdding(true))}
+          onDelete={deleteProfile}
           onRestore={restored}
-          settings={
-            <>
-            <label className="block">
-              AI provider
-              <select value={provider} onChange={(e) => pickProvider(e.target.value as Provider)} className="mt-1 w-full rounded bg-slate-900 px-2 py-1.5">
-                {(Object.keys(PROVIDERS) as Provider[]).map((p) => (
-                  <option key={p} value={p}>{PROVIDERS[p].name}</option>
-                ))}
-              </select>
-            </label>
-            <label className="block">
-              API key <span className="text-xs opacity-60">(stays on this phone · get one at {PROVIDERS[provider].keyUrl})</span>
-              <input
-                type="password"
-                value={apiKey}
-                onChange={(e) => setApiKey(e.target.value.trim())}
-                placeholder="Paste your key"
-                className="mt-1 w-full rounded bg-slate-900 px-2 py-1.5"
-              />
-            </label>
-            <div className="flex gap-2">
-              <select value={model} onChange={(e) => setModel(e.target.value)} className="min-w-0 flex-1 rounded bg-slate-900 px-2 py-1.5">
-                {models.length === 0 && <option value="">— enter key to load models —</option>}
-                {models.map((m) => (
-                  <option key={m}>{m}</option>
-                ))}
-              </select>
-              <select value={voice} onChange={(e) => setVoice(e.target.value)} className="rounded bg-slate-900 px-2 py-1.5">
-                {PROVIDERS[provider].voices.map((v) => (
-                  <option key={v}>{v}</option>
-                ))}
-              </select>
+          ai={
+            <div className="space-y-3 text-sm">
+              <p className="text-xs opacity-70">Save a key for each provider you have. Keys stay on this phone only. Pick which one Aria uses for calls.</p>
+              {(Object.keys(PROVIDERS) as Provider[]).map((p) => (
+                <div key={p} className={`rounded-xl border p-3 ${p === provider ? 'border-emerald-500 bg-emerald-500/10' : 'border-white/10 bg-white/5'}`}>
+                  <label className="flex items-center gap-2 font-medium">
+                    <input type="radio" name="provider" checked={p === provider} onChange={() => pickProvider(p)} disabled={!savedKeys[p]} />
+                    {PROVIDERS[p].name}
+                    {p === provider && <span className="ml-auto rounded-full bg-emerald-600 px-2 py-0.5 text-[10px]">In use</span>}
+                  </label>
+                  <div className="mt-2 flex gap-2">
+                    <input
+                      type="password"
+                      value={drafts[p]}
+                      onChange={(e) => setDrafts((d) => ({ ...d, [p]: e.target.value.trim() }))}
+                      placeholder="Paste your API key"
+                      className="min-w-0 flex-1 rounded bg-slate-900 px-2 py-1.5"
+                    />
+                    <button
+                      onClick={() => saveKey(p, drafts[p])}
+                      disabled={!drafts[p] || drafts[p] === savedKeys[p]}
+                      className="rounded bg-emerald-600 px-3 font-semibold disabled:opacity-40"
+                    >
+                      {drafts[p] && drafts[p] === savedKeys[p] ? '✓ Saved' : 'Save'}
+                    </button>
+                  </div>
+                  <div className="mt-1 flex justify-between text-xs opacity-60">
+                    <span>Get one at {PROVIDERS[p].keyUrl}</span>
+                    {savedKeys[p] && (
+                      <button onClick={() => saveKey(p, '')} className="underline">Remove</button>
+                    )}
+                  </div>
+                </div>
+              ))}
+              <div className="flex gap-2">
+                <select value={model} onChange={(e) => setModel(e.target.value)} aria-label="Model" className="min-w-0 flex-1 rounded bg-slate-900 px-2 py-1.5">
+                  {models.length === 0 && <option value="">— save a key to load models —</option>}
+                  {models.map((m) => (
+                    <option key={m}>{m}</option>
+                  ))}
+                </select>
+                <select value={voice} onChange={(e) => setVoice(e.target.value)} aria-label="Voice" className="rounded bg-slate-900 px-2 py-1.5">
+                  {PROVIDERS[provider].voices.map((v) => (
+                    <option key={v}>{v}</option>
+                  ))}
+                </select>
+              </div>
             </div>
+          }
+          avatar={
+            <div className="space-y-3 text-sm">
             <label className="block">
               Tutor avatar
               <select
@@ -448,7 +492,7 @@ export default function App() {
                 </li>
               </ol>
             </details>
-            </>
+            </div>
           }
         />
       )}
@@ -484,7 +528,7 @@ export default function App() {
           disabled={status === 'loading' || status === 'connecting' || saving || (!live && (!apiKey || !model || !profile))}
           className={`h-14 rounded-full px-8 font-semibold disabled:opacity-40 ${live ? 'bg-red-600' : 'bg-emerald-600'}`}
         >
-          {live ? 'End call' : status === 'connecting' ? 'Connecting…' : 'Start call'}
+          {live ? 'End lesson' : status === 'connecting' ? 'Connecting…' : 'Talk with Aria'}
         </button>
       </div>
       )}

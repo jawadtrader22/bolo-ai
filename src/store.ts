@@ -83,6 +83,7 @@ export type Session = {
   newWords: string[]
   mistakes: Mistake[]
   level?: Level
+  scenario?: string // role-play used (v1.0.4+)
 }
 
 const read = <T,>(k: string, d: T): T => JSON.parse(localStorage.getItem(k) ?? 'null') ?? d
@@ -176,6 +177,58 @@ export function streak(sessions: Session[]) {
   let n = 0
   while (days.has(d.toDateString())) n++, d.setDate(d.getDate() - 1)
   return n
+}
+
+// ---- Learning score (Duolingo-style XP, levels, badges). Derived from saved lessons only: nothing extra stored,
+// so old lessons and restored backups score too.
+/** XP for one lesson: talking time (capped), new words, corrections learned. */
+export const xpOf = (s: Session) => Math.round(Math.min(s.minutes, 30) * 10 + s.newWords.length * 5 + s.mistakes.length * 3)
+export const GOAL_XP = 20 // bonus per day the daily-minutes goal was met
+const RANKS = ['Starter', 'Explorer', 'Speaker', 'Talker', 'Storyteller', 'Debater', 'Fluent', 'Master']
+/** Level n starts at 50·n·(n−1) XP: 0, 100, 300, 600, 1000… */
+export const levelOf = (xp: number) => Math.floor((1 + Math.sqrt(1 + (8 * xp) / 100)) / 2)
+const levelStart = (n: number) => 50 * n * (n - 1)
+
+export function progress(p: Profile, sessions: Session[]) {
+  const dayKey = (t: number) => new Date(t).toDateString()
+  const byDay = new Map<string, number>()
+  for (const s of sessions) byDay.set(dayKey(s.at), (byDay.get(dayKey(s.at)) ?? 0) + s.minutes)
+  const goalDays = [...byDay.values()].filter((m) => m >= p.dailyMin).length
+  const xp = sessions.reduce((n, s) => n + xpOf(s), 0) + goalDays * GOAL_XP
+  const level = levelOf(xp)
+  const words = new Set(sessions.flatMap((s) => s.newWords.map((w) => w.toLowerCase()))).size
+  const minutes = sessions.reduce((n, s) => n + s.minutes, 0)
+  const fixes = sessions.reduce((n, s) => n + s.mistakes.length, 0)
+  const roleplays = sessions.filter((s) => s.scenario && SCENARIOS[s.scenario]).length
+  // best streak: longest run of consecutive days
+  const days = [...new Set(sessions.map((s) => dayKey(s.at)))].map((d) => new Date(d).getTime()).sort((a, b) => a - b)
+  let best = days.length ? 1 : 0
+  for (let i = 1, run = 1; i < days.length; i++) best = Math.max(best, (run = Math.round((days[i] - days[i - 1]) / 864e5) === 1 ? run + 1 : 1))
+  const week = Array.from({ length: 7 }, (_, i) => {
+    const d = new Date()
+    d.setDate(d.getDate() - 6 + i)
+    return { label: d.toLocaleDateString(undefined, { weekday: 'narrow' }), minutes: Math.round(byDay.get(d.toDateString()) ?? 0) }
+  })
+  const badges = [
+    ['🎉', 'First words', 'Finish your first lesson', sessions.length >= 1],
+    ['🔥', 'On fire', '3-day streak', best >= 3],
+    ['⚡', 'Unstoppable', '7-day streak', best >= 7],
+    ['🏆', 'Habit hero', '30-day streak', best >= 30],
+    ['📚', 'Regular', '10 lessons', sessions.length >= 10],
+    ['🎓', 'Scholar', '50 lessons', sessions.length >= 50],
+    ['🧠', 'Word collector', '50 new words', words >= 50],
+    ['💎', 'Word master', '200 new words', words >= 200],
+    ['⏱️', 'Chatterbox', '1 hour of talking', minutes >= 60],
+    ['🚀', 'Marathon', '10 hours of talking', minutes >= 600],
+    ['🎯', 'Goal getter', 'Daily goal on 5 days', goalDays >= 5],
+    ['✍️', 'Mistake hunter', '25 corrections learned', fixes >= 25],
+    ['🎭', 'Role-player', '5 role-play lessons', roleplays >= 5],
+  ].map(([icon, name, desc, got]) => ({ icon, name, desc, got })) as { icon: string; name: string; desc: string; got: boolean }[]
+  return {
+    xp, level, rank: RANKS[Math.min(level, RANKS.length) - 1],
+    levelXp: xp - levelStart(level), levelSpan: levelStart(level + 1) - levelStart(level),
+    words, minutes: Math.round(minutes), fixes, streak: streak(sessions), best, goalDays, week, badges,
+  }
 }
 
 /** Backup = every bolo.* entry (profiles, lessons). API keys are NOT included. */
