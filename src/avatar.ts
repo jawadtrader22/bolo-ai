@@ -48,8 +48,8 @@ export async function createAvatar(el: HTMLElement, url: string, onSpeaking: (on
     lightAmbientIntensity: 0, // room HDRI does the fill light
     lightDirectColor: 0xfff0e0, // soft warm key light
     lightDirectIntensity: 4,
-    avatarIdleEyeContact: 0.6, // looks at learner more, feels like a call
-    avatarSpeakingEyeContact: 0.8,
+    avatarIdleEyeContact: 0.75, // mostly looks at the learner, still glances away naturally
+    avatarSpeakingEyeContact: 0.9, // talking = holding eye contact, like a real video call
   })
   try {
     await head.showAvatar({ url, body: 'F', avatarMood: 'happy', lipsyncLang: 'en', baseline })

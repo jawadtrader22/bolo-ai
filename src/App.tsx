@@ -158,29 +158,19 @@ export default function App() {
     avatar.current?.head.setView('upper', { cameraY: status === 'live' || status === 'connecting' ? FACE_Y.call : FACE_Y.idle })
   }, [status])
 
-  // Tilt parallax: room photo slides against the tilt, Aria glances toward it. Gyro only, no permission on Android.
-  // ponytail: lookAt throttled to ~1/s; continuous head tracking would fight her own idle/eye-contact animation.
-  const FACE_TOP = 0.28 // eye line as a fraction of screen height (see FACE_Y)
+  // Tilt parallax: only the room photo slides against the tilt, for depth. Gyro only, no permission on Android.
+  // Aria's head/eyes are NOT driven by the gyro: on a call she must keep eye contact with the learner
+  // (tested on a phone: even a ~10° glance read as "looking away").
   const motion = profile ? store.prefsOf(profile).motion : false
   useEffect(() => {
     const bg = bgRef.current
     if (!motion || !bg) return
-    let last = 0
-    let lx = 0
-    let ly = 0
     const clamp = (v: number) => Math.max(-1, Math.min(1, v))
     const on = (e: DeviceOrientationEvent) => {
       if (e.gamma == null || e.beta == null) return
       const x = clamp(e.gamma / 25) // left/right tilt
       const y = clamp((e.beta - 50) / 25) // forward/back around a usual holding angle
-      bg.style.transform = `translate3d(${-x * 16}px, ${-y * 12}px, 0)`
-      const now = Date.now()
-      if (now - last > 1000 && Math.hypot(x - lx, y - ly) > 0.3) {
-        last = now
-        lx = x
-        ly = y
-        avatar.current?.head.lookAt(innerWidth * (0.5 + x * 0.12), innerHeight * (FACE_TOP + y * 0.08), 600) // small glance, ~10°
-      }
+      bg.style.transform = `translate3d(${-x * 12}px, ${-y * 9}px, 0)`
     }
     addEventListener('deviceorientation', on)
     return () => {
@@ -363,14 +353,18 @@ export default function App() {
       <div ref={bgRef} className="absolute -inset-6 bg-cover bg-center transition-transform duration-300 ease-out" style={{ backgroundImage: "url('./env/room-bg.jpg')" }} />
       <div ref={stageRef} className="absolute inset-0" />
 
+      {status !== 'idle' && (
       <div className="absolute top-0 inset-x-0 flex items-center justify-between p-3 pt-[max(0.75rem,env(safe-area-inset-top))] text-xs">
         <span className="rounded-full bg-black/40 px-3 py-1">
-          {status === 'loading' ? 'Loading avatar…' : live ? (speaking ? '🔊 Aria speaking' : '👂 Listening') : status}
+          {status === 'loading' ? 'Loading avatar…' : status === 'connecting' ? 'Connecting…' : speaking ? '🔊 Aria speaking' : '👂 Listening'}
         </span>
-        <span className="rounded-full bg-black/40 px-3 py-1 font-mono" title="Approximate API cost of this call">
-          ${cost.toFixed(4)}
-        </span>
+        {status !== 'loading' && (
+          <span className="rounded-full bg-black/40 px-3 py-1 font-mono" title="Approximate API cost of this call">
+            ${cost.toFixed(4)}
+          </span>
+        )}
       </div>
+      )}
 
       {(!profile || adding) && status !== 'loading' && (
         <Onboarding onDone={addProfile} onCancel={profile ? () => setAdding(false) : undefined} />

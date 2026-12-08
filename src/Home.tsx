@@ -1,4 +1,6 @@
-import { SCENARIOS, exportBackup, importBackup, prefsOf, streak, type Prefs, type Profile, type Session } from './store'
+import { FOCUS, GOALS, INTERESTS, SCENARIOS, toggle, exportBackup, importBackup, prefsOf, streak, type Prefs, type Profile, type Session } from './store'
+import { Chips } from './Onboarding'
+import UpdateCheck from './Update'
 
 type Props = {
   profile: Profile
@@ -26,7 +28,7 @@ const sel = 'rounded bg-slate-900 px-2 py-1.5'
 /** Idle screen over the avatar: who is learning, progress, last lesson notes, settings. */
 export default function Home({ profile, profiles, sessions, saving, onSwitch, onNew, onDelete, onPrefs, onRestore, settings }: Props) {
   const prefs = prefsOf(profile)
-  const set = (k: keyof Prefs, v: string | boolean) => onPrefs({ ...prefs, [k]: v })
+  const set = (k: keyof Prefs, v: string | boolean | string[]) => onPrefs({ ...prefs, [k]: v })
   const days = streak(sessions)
   const minutes = Math.round(sessions.reduce((n, s) => n + s.minutes, 0))
   const words = new Set(sessions.flatMap((s) => s.newWords.map((w) => w.toLowerCase()))).size
@@ -130,8 +132,18 @@ export default function Home({ profile, profiles, sessions, saving, onSwitch, on
         </label>
         <label className="mt-1 flex items-center gap-2 text-xs">
           <input type="checkbox" checked={prefs.motion} onChange={(e) => set('motion', e.target.checked)} />
-          Motion effects (tilt your phone, she follows)
+          Motion effects (room moves gently when you tilt)
         </label>
+        {([
+          ['goals', 'My goals', GOALS],
+          ['focus', 'Help me most with', Object.keys(FOCUS)],
+          ['interests', 'Topics I enjoy', INTERESTS],
+        ] as const).map(([k, label, all]) => (
+          <div key={k} className="mt-3 space-y-1.5">
+            <p className="text-xs opacity-70">{label} <span className="opacity-60">· pick any</span></p>
+            <Chips small all={all} picked={prefs[k]} onToggle={(v) => set(k, toggle(prefs[k], v))} />
+          </div>
+        ))}
       </details>
 
       <details className="rounded-lg bg-white/5 p-3">
@@ -164,6 +176,7 @@ export default function Home({ profile, profiles, sessions, saving, onSwitch, on
           >
             Delete this learner
           </button>
+          <UpdateCheck />
           <p className="text-[11px] opacity-50">
             Bolo AI v{__APP_VERSION__} · free &amp; open source ·{' '}
             <a href="https://github.com/jawadtrader22/bolo-ai" className="underline">GitHub</a>

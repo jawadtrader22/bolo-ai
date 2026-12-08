@@ -10,7 +10,7 @@ export type Profile = {
   age: number
   nativeLang: string
   level: Level
-  goal: string
+  goal?: string // v1.0.x single goal; prefsOf turns it into prefs.goals
   dailyMin: number
   created: number
   prefs?: Partial<Prefs>
@@ -27,13 +27,33 @@ export type Prefs = {
   subtitles: boolean
   motion: boolean
   scenario: string
+  // multi-select: picked in onboarding, editable in Tutor style
+  goals: string[]
+  focus: string[]
+  interests: string[]
 }
 export const DEFAULT_PREFS: Prefs = {
   speed: 'normal', accent: 'any', correction: 'gentle', replies: 'short', personality: 'friendly', nativeHelp: true, subtitles: true,
   motion: !matchMedia('(prefers-reduced-motion: reduce)').matches, // OS default; the learner's toggle wins
   scenario: 'Free talk',
+  goals: [], focus: [], interests: [],
 }
-export const prefsOf = (p: Profile): Prefs => ({ ...DEFAULT_PREFS, ...p.prefs })
+export const prefsOf = (p: Profile): Prefs => ({ ...DEFAULT_PREFS, goals: p.goal ? [p.goal] : [], ...p.prefs })
+
+export const GOALS = ['Daily conversation', 'Job interview', 'Study / exams', 'Travel', 'Work & business', 'Confidence speaking', 'Moving abroad']
+// What each focus area asks of the tutor.
+export const FOCUS: Record<string, string> = {
+  'Speaking fluency': 'keep them talking: open questions, let them finish, fewer interruptions',
+  Grammar: 'watch tenses and sentence structure closely',
+  Vocabulary: 'teach 2-3 useful new words each lesson and get them to use each one',
+  Pronunciation: 'when a word is likely mispronounced, say it clearly and ask them to repeat it',
+  Listening: 'now and then tell a very short story, then ask questions about it',
+}
+export const INTERESTS = [
+  'Movies & TV', 'Music', 'Sports & cricket', 'Food & cooking', 'Travel & places', 'Technology', 'Business & money',
+  'Games', 'Books & stories', 'Family & friends', 'Fashion', 'Science & nature', 'News', 'Culture & festivals',
+]
+export const toggle = (list: string[], v: string) => (list.includes(v) ? list.filter((x) => x !== v) : [...list, v])
 export const SPEED_RATE = { slow: 0.85, normal: 1, fast: 1.15 } // OpenAI/Grok audio speed
 
 export const SCENARIOS: Record<string, string> = {
@@ -118,20 +138,23 @@ export function tutorPrompt(p: Profile, history: Session[]) {
     end: 'Do not interrupt to correct. Remember their mistakes; when they say goodbye (or after about 10 minutes) list the top 3 with corrections.',
   }[f.correction]
   const scene = SCENARIOS[f.scenario]
+  const goals = f.goals.join(', ') || 'everyday conversation'
+  const focus = f.focus.filter((k) => FOCUS[k]).map((k) => `\n- Focus on ${k.toLowerCase()}: ${FOCUS[k]}.`).join('')
+  const topics = f.interests.length ? ` and topics they enjoy (${f.interests.join(', ')})` : ''
 
   return `You are Aria, ${style} English speaking tutor on a video call. The learner sees your face.
 Learner:
 - Name: ${p.name}, age ${p.age}
 - Native language: ${p.nativeLang}
 - English level: ${level}
-- Goal: ${p.goal}
+- Goals: ${goals}${f.interests.length ? `\n- Likes talking about: ${f.interests.join(', ')}` : ''}
 Rules:
 - ${f.replies === 'short' ? 'Keep each reply short: 1-3 sentences' : 'Give fuller replies: 3-5 sentences with an example'}, then ask ONE question.
-- ${correct}
+- ${correct}${focus}
 - ${f.nativeHelp ? `If they are stuck or speak ${p.nativeLang}, give a tiny hint in ${p.nativeLang}, then return to English.` : `Speak only English, even if they use ${p.nativeLang}; rephrase more simply instead.`}${f.speed === 'normal' ? '' : `
 - Speak ${f.speed === 'slow' ? 'slowly and clearly, with short pauses' : 'at a natural, fast native pace'}.`}${accent ? `
 - Speak with a ${accent} English accent and use ${accent} words and spelling.` : ''}
-- ${scene ? `Role-play for this lesson: ${scene} Stay in the role; step out briefly only to correct.` : `Steer topics toward their goal (${p.goal}).`}${p.age < 13 ? '\n- The learner is a child: simple words, playful, kid-safe topics only.' : ''}
+- ${scene ? `Role-play for this lesson: ${scene} Stay in the role; step out briefly only to correct.` : `Steer topics toward their goals (${goals})${topics}.`}${p.age < 13 ? '\n- The learner is a child: simple words, playful, kid-safe topics only.' : ''}
 - Be encouraging. Never lecture.
 ${memory ? `What you remember from past sessions (newest first):\n${memory}\nNaturally revisit one past mistake and reuse a few past words.` : 'This is your first session together.'}`
 }

@@ -21,6 +21,8 @@ Have real voice calls with Aria, a 3D tutor who lip-syncs, blinks, listens when 
 - **14 role-plays** — job interview, café, doctor, airport, visa interview, small talk…
 - **Tutor style** — speed, accent (US/UK/AU/IN), reply length, mood, native-language hints, subtitles
 - **Choose your tutor's avatar** — realistic (default), a light CC0 one, or upload your own `.glb` (e.g. made from a selfie at [avaturn.me](https://avaturn.me)); it stays on the phone
+- **Goals, focus and interests** — pick several of each (job interview + travel, pronunciation + vocabulary, cricket + movies…); the tutor steers lessons to match
+- **In-app updates** — Settings → Check for updates; a new version downloads straight from GitHub Releases
 - **Profiles** — one per learner, CEFR "Test me" placement, kid-safe mode under 13, streaks
 - **Live cost meter** — see what each call costs on your own key
 - **Backup & restore** — learners and lessons as one text backup (API keys never included)

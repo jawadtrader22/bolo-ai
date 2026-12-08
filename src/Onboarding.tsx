@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { LEVELS, type Level, type Profile } from './store'
+import { FOCUS, GOALS, INTERESTS, LEVELS, toggle, type Level, type Profile } from './store'
 
 const LANGS = ['Urdu', 'Hindi', 'Punjabi', 'Bengali', 'Arabic', 'Persian', 'Turkish', 'Spanish', 'Portuguese', 'Indonesian']
 const LEVEL_HINT: Record<Level, string> = {
@@ -11,16 +11,42 @@ const LEVEL_HINT: Record<Level, string> = {
   C2: 'Near native',
   test: "Not sure: Aria will find out",
 }
-const GOALS = ['Daily conversation', 'Job interview', 'Study / exams', 'Travel', 'Work & business', 'Confidence speaking']
 const MINUTES = [5, 10, 20]
 
 const chip = (on: boolean) => `rounded-full px-4 py-2 text-sm ${on ? 'bg-emerald-600 text-white' : 'bg-white/10 hover:bg-white/20'}`
 
+/** Multi-select chips (✓ on picked ones). Shared with Tutor style. */
+export function Chips({ all, picked, onToggle, small }: { all: string[]; picked: string[]; onToggle(v: string): void; small?: boolean }) {
+  return (
+    <div className="flex flex-wrap gap-2">
+      {all.map((v) => {
+        const on = picked.includes(v)
+        return (
+          <button
+            type="button"
+            key={v}
+            aria-pressed={on}
+            onClick={() => onToggle(v)}
+            className={`${chip(on)} ${small ? '!px-3 !py-1 text-xs' : ''} transition-colors`}
+          >
+            {on && '✓ '}
+            {v}
+          </button>
+        )
+      })}
+    </div>
+  )
+}
+
 /** One question per screen. Returns a new profile; nothing leaves the device. */
 export default function Onboarding({ onDone, onCancel }: { onDone(p: Profile): void; onCancel?: () => void }) {
   const [step, setStep] = useState(0)
-  const [p, setP] = useState({ name: '', age: '', nativeLang: '', level: '' as Level | '', goal: '', dailyMin: 10 })
+  const [p, setP] = useState({ name: '', age: '', nativeLang: '', level: '' as Level | '', dailyMin: 10 })
+  const [goals, setGoals] = useState<string[]>([])
+  const [focus, setFocus] = useState<string[]>([])
+  const [interests, setInterests] = useState<string[]>([])
   const set = (k: keyof typeof p) => (v: string | number) => setP((x) => ({ ...x, [k]: v }))
+  const hint = <p className="-mt-3 text-xs opacity-60">Pick all that apply</p>
 
   const steps = [
     {
@@ -61,14 +87,20 @@ export default function Onboarding({ onDone, onCancel }: { onDone(p: Profile): v
     },
     {
       q: 'Why do you want to learn English?',
-      ok: p.goal !== '',
-      body: (
-        <div className="flex flex-wrap gap-2">
-          {GOALS.map((g) => (
-            <button type="button" key={g} onClick={() => set('goal')(g)} className={chip(p.goal === g)}>{g}</button>
-          ))}
-        </div>
-      ),
+      ok: goals.length > 0,
+      body: <>{hint}<Chips all={GOALS} picked={goals} onToggle={(v) => setGoals((x) => toggle(x, v))} /></>,
+    },
+    {
+      q: 'What should Aria help you with most?',
+      ok: true,
+      optional: focus.length === 0,
+      body: <>{hint}<Chips all={Object.keys(FOCUS)} picked={focus} onToggle={(v) => setFocus((x) => toggle(x, v))} /></>,
+    },
+    {
+      q: 'What do you like talking about?',
+      ok: true,
+      optional: interests.length === 0,
+      body: <>{hint}<Chips all={INTERESTS} picked={interests} onToggle={(v) => setInterests((x) => toggle(x, v))} /></>,
     },
     {
       q: 'How many minutes a day?',
@@ -81,7 +113,7 @@ export default function Onboarding({ onDone, onCancel }: { onDone(p: Profile): v
         </div>
       ),
     },
-  ]
+  ] as { q: string; ok: boolean; optional?: boolean; body: React.ReactNode }[]
   const s = steps[step]
   const last = step === steps.length - 1
 
@@ -94,9 +126,9 @@ export default function Onboarding({ onDone, onCancel }: { onDone(p: Profile): v
       age: Number(p.age),
       nativeLang: p.nativeLang.trim(),
       level: p.level as Level,
-      goal: p.goal,
       dailyMin: p.dailyMin,
       created: Date.now(),
+      prefs: { goals, focus, interests },
     })
   }
 
@@ -115,7 +147,7 @@ export default function Onboarding({ onDone, onCancel }: { onDone(p: Profile): v
         <div className="flex gap-3">
           {step > 0 && <button type="button" onClick={() => setStep(step - 1)} className="rounded-full bg-white/10 px-5 py-3">Back</button>}
           <button type="submit" disabled={!s.ok} className="flex-1 rounded-full bg-emerald-600 py-3 font-semibold disabled:opacity-40">
-            {last ? "Let's start" : 'Next'}
+            {last ? "Let's start" : s.optional ? 'Skip' : 'Next'}
           </button>
         </div>
       </form>
