@@ -1,0 +1,11 @@
+node_modules
+dist
+*.local
+*.keystore
+android-app/app/build
+android-app/.gradle
+public/test-audio/
+*.apk
+keystore.properties
+*.jks
+.claude/settings.local.json

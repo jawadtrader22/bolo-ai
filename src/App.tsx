@@ -1,0 +1,364 @@
+import { useEffect, useRef, useState } from 'react'
+import { createAvatar, type Avatar } from './avatar'
+import { startMic } from './mic'
+import { GEMINI_RATE, GEMINI_VOICES, connectGemini, defaultLiveModel, listLiveModels, notesPrompt, summarizeCall } from './gemini'
+import { RT_RATE, RT_VOICES, connectRealtime, listRtModels, summarizeRt } from './realtime'
+import Onboarding from './Onboarding'
+import Home from './Home'
+import * as store from './store'
+
+type Provider = 'gemini' | 'openai' | 'grok'
+const PROVIDERS: Record<Provider, { name: string; keyUrl: string; voices: string[] }> = {
+  gemini: { name: 'Gemini Live (Google)', keyUrl: 'aistudio.google.com/apikey', voices: GEMINI_VOICES },
+  openai: { name: 'OpenAI Realtime', keyUrl: 'platform.openai.com/api-keys', voices: RT_VOICES.openai },
+  grok: { name: 'Grok Voice (xAI)', keyUrl: 'console.x.ai', voices: RT_VOICES.grok },
+}
+// Dev-only key prefill from .env.development.local (never loaded by production builds).
+const env = import.meta.env
+const DEV_KEYS: Record<Provider, string> = import.meta.env.DEV
+  ? { gemini: env.VITE_GEMINI_API_KEY ?? '', openai: env.VITE_OPENAI_API_KEY ?? '', grok: env.VITE_GROK_API_KEY ?? '' }
+  : { gemini: '', openai: '', grok: '' }
+const ls = (k: string) => localStorage.getItem(k) ?? ''
+const TEST = new URLSearchParams(location.search).has('test') // feed test clips instead of the mic
+// Avaturn sample (TalkingHead repo): free for NON-commercial use only. Phase 6 swaps in our own characters.
+const AV = { url: './avatars/avaturn.glb', baseline: { headRotateX: -0.05, eyeBlinkLeft: 0.15, eyeBlinkRight: 0.15 } }
+
+type Line = { who: 'you' | 'tutor'; text: string }
+type Call = { sendAudio(p: ArrayBuffer): void; sendText(t: string): void; micOff(): void; close(): void }
+type Mic = Awaited<ReturnType<typeof startMic>>
+
+export default function App() {
+  const stageRef = useRef<HTMLDivElement>(null)
+  const avatar = useRef<Avatar | null>(null)
+  const call = useRef<Call | null>(null)
+  const mic = useRef<Mic | null>(null)
+  const lastSpeech = useRef(0) // last time the learner spoke
+  const warned = useRef(false)
+  const transcript = useRef<Line[]>([]) // whole call, for the end-of-call notes
+  const callStart = useRef(0)
+  const costRef = useRef(0)
+  const callProvider = useRef<Provider>('gemini') // provider + key used for this call's notes
+  const callKey = useRef('')
+
+  const [profiles, setProfiles] = useState(store.getProfiles)
+  const [activeId, setActiveId] = useState(store.getActiveId)
+  const [adding, setAdding] = useState(false)
+  const [saving, setSaving] = useState(false)
+  const [sessionsVer, setSessionsVer] = useState(0)
+  const profile = profiles.find((p) => p.id === activeId) ?? profiles[0]
+  const sessions = profile ? store.getSessions(profile.id) : []
+  void sessionsVer // re-read sessions after a save
+
+  const [provider, setProvider] = useState<Provider>(() => (ls('bolo.provider') as Provider) || 'gemini')
+  const [apiKey, setApiKey] = useState(() => ls(`key.${provider}`) || (provider === 'gemini' ? ls('geminiKey') : '') || DEV_KEYS[provider])
+  const [models, setModels] = useState<string[]>([])
+  const [model, setModel] = useState(() => ls(`model.${provider}`))
+  const [voice, setVoice] = useState(() => ls(`voice.${provider}`) || PROVIDERS[provider].voices[0])
+  const [status, setStatus] = useState<'loading' | 'idle' | 'connecting' | 'live'>('loading')
+  const [error, setError] = useState('')
+  const [muted, setMuted] = useState(false)
+  const [speaking, setSpeaking] = useState(false)
+  const [lines, setLines] = useState<Line[]>([])
+  const [cost, setCost] = useState(0)
+
+  useEffect(() => {
+    let a: Avatar | null = null
+    createAvatar(stageRef.current!, AV.url, setSpeaking, AV.baseline)
+      .then((x) => ((avatar.current = a = x), setStatus('idle')))
+      .catch((e) => setError('Avatar failed: ' + e.message))
+    return () => a?.dispose()
+  }, [])
+
+  function pickProvider(p: Provider) {
+    localStorage.setItem('bolo.provider', p)
+    setProvider(p)
+    setApiKey(ls(`key.${p}`) || DEV_KEYS[p])
+    setModel(ls(`model.${p}`))
+    setVoice(ls(`voice.${p}`) || PROVIDERS[p].voices[0])
+    setModels([])
+    setError('')
+  }
+
+  useEffect(() => {
+    if (!apiKey) return
+    let stale = false
+    ;(provider === 'gemini' ? listLiveModels(apiKey).then((ms) => [ms, defaultLiveModel(ms)] as const) : listRtModels(provider, apiKey).then((ms) => [ms, ms[0]] as const))
+      .then(([ms, def]) => {
+        if (stale) return
+        setModels(ms)
+        setModel((m) => (ms.includes(m) ? m : def))
+      })
+      .catch((e) => !stale && setError('Key check failed: ' + e.message))
+    return () => void (stale = true)
+  }, [provider, apiKey])
+
+  const say = (who: Line['who'], text: string) => {
+    const t = transcript.current
+    if (t[t.length - 1]?.who === who) t[t.length - 1] = { who, text: t[t.length - 1].text + text }
+    else t.push({ who, text })
+    setLines((ls) => {
+      const last = ls[ls.length - 1]
+      if (last?.who === who) return [...ls.slice(0, -1), { who, text: last.text + text }]
+      return [...ls.slice(-30), { who, text }]
+    })
+  }
+
+  async function start() {
+    if (!profile) return
+    setError('')
+    setLines([])
+    setCost(0)
+    costRef.current = 0
+    transcript.current = []
+    setStatus('connecting')
+    localStorage.setItem(`key.${provider}`, apiKey)
+    localStorage.setItem(`model.${provider}`, model)
+    localStorage.setItem(`voice.${provider}`, voice)
+    callProvider.current = provider
+    callKey.current = apiKey
+    const system = store.tutorPrompt(profile, sessions)
+    try {
+      await avatar.current!.head.audioCtx.resume()
+      const ev = {
+          onAudio: (pcm: ArrayBuffer, rate: number) => avatar.current?.play(pcm, rate),
+          onInterrupted: () => avatar.current?.interrupt(),
+          onTurnComplete: () => avatar.current?.endTurn(),
+          onUserText: (t: string) => say('you', t),
+          onModelText: (t: string) => say('tutor', t),
+          onCost: (usd: number) => {
+            costRef.current += usd
+            setCost(costRef.current)
+          },
+          onError: (msg: string) => setError(msg),
+          onClose: (reason: string) => {
+            if (call.current) setError('Call ended: ' + reason)
+            stop()
+          },
+      }
+      const c =
+        provider === 'gemini'
+          ? await connectGemini({ apiKey, model, voice, system }, ev)
+          : await connectRealtime({ provider, apiKey, model, voice, system, speed: store.SPEED_RATE[store.prefsOf(profile).speed] }, ev)
+      call.current = c
+      callStart.current = Date.now()
+      lastSpeech.current = Date.now()
+      warned.current = false
+      mic.current = await startMic(
+        {
+          audio: (pcm) => call.current?.sendAudio(pcm),
+          speech: () => ((lastSpeech.current = Date.now()), (warned.current = false)),
+          speechEnd: () => call.current?.micOff(),
+        },
+        TEST,
+        provider === 'gemini' ? GEMINI_RATE : RT_RATE,
+      )
+      c.sendText(store.openingCue(profile, sessions))
+      setStatus('live')
+    } catch (e) {
+      setError((e as Error).message)
+      stop()
+    }
+  }
+
+  function stop() {
+    const c = call.current
+    call.current = null
+    c?.close()
+    mic.current?.stop()
+    mic.current = null
+    avatar.current?.interrupt()
+    setMuted(false)
+    setStatus((s) => (s === 'loading' ? s : 'idle'))
+    if (callStart.current) saveLesson()
+  }
+
+  // End of call: ask a cheap text model for notes, store them locally for the next session's prompt.
+  async function saveLesson() {
+    const p = profile!
+    const minutes = (Date.now() - callStart.current) / 60000
+    callStart.current = 0
+    const lines = transcript.current
+    transcript.current = []
+    if (lines.filter((l) => l.who === 'you').length < 2) return // nothing worth remembering
+    setSaving(true)
+    const base = { profileId: p.id, at: Date.now(), minutes, cost: costRef.current }
+    try {
+      const text = lines.map((l) => `${l.who === 'you' ? 'Learner' : 'Tutor'}: ${l.text}`).join('\n')
+      const prompt = notesPrompt(text)
+      const pv = callProvider.current
+      const n = pv === 'gemini' ? await summarizeCall(callKey.current, prompt) : await summarizeRt(pv, callKey.current, prompt)
+      store.addSession({ ...base, summary: n.summary, newWords: n.newWords, mistakes: n.mistakes, level: n.level as store.Level })
+    } catch (e) {
+      store.addSession({ ...base, summary: '', newWords: [], mistakes: [] }) // keep minutes even if notes fail
+      setError('Could not save lesson notes: ' + (e as Error).message)
+    }
+    setProfiles(store.getProfiles()) // level may have been set by "Test me"
+    setSessionsVer((v) => v + 1)
+    setSaving(false)
+  }
+
+  function addProfile(p: store.Profile) {
+    store.saveProfile(p)
+    store.setActiveId(p.id)
+    setProfiles(store.getProfiles())
+    setActiveId(p.id)
+    setAdding(false)
+  }
+
+  function updatePrefs(prefs: store.Prefs) {
+    store.saveProfile({ ...profile!, prefs })
+    setProfiles(store.getProfiles())
+  }
+
+  function restored() {
+    const ps = store.getProfiles()
+    setProfiles(ps)
+    switchProfile(store.getActiveId() || ps[0]?.id || '')
+    setSessionsVer((v) => v + 1)
+  }
+
+  function switchProfile(id: string) {
+    store.setActiveId(id)
+    setActiveId(id)
+  }
+
+  function deleteProfile() {
+    store.deleteProfile(profile!.id)
+    const rest = store.getProfiles()
+    setProfiles(rest)
+    switchProfile(rest[0]?.id ?? '')
+  }
+
+  function toggleMute() {
+    const m = !muted
+    setMuted(m)
+    mic.current?.setMuted(m)
+    if (m) call.current?.micOff()
+  }
+
+  // Auto hang-up: open mic + background noise can still trigger paid turns.
+  // Ask at 60 s of learner silence, end at 90 s. Muted = intentional pause (sends nothing, costs nothing).
+  useEffect(() => {
+    if (status !== 'live' || muted) return
+    lastSpeech.current = Math.max(lastSpeech.current, Date.now() - 30_000) // unmuting doesn't instantly warn
+    const t = setInterval(() => {
+      const idle = Date.now() - lastSpeech.current
+      if (idle > 90_000) {
+        setError('Call ended after 90 s of silence')
+        stop()
+      } else if (idle > 60_000 && !warned.current) {
+        warned.current = true
+        call.current?.sendText('(The learner has been quiet for a minute. Briefly ask if they are still there.)')
+      }
+    }, 5000)
+    return () => clearInterval(t)
+  }, [status, muted])
+
+  const live = status === 'live'
+  return (
+    <div className="relative h-dvh w-full overflow-hidden bg-cover bg-center bg-[#3a2a1c]" style={{ backgroundImage: "url('./env/room-bg.jpg')" }}>
+      <div ref={stageRef} className="absolute inset-0" />
+
+      <div className="absolute top-0 inset-x-0 flex items-center justify-between p-3 pt-[max(0.75rem,env(safe-area-inset-top))] text-xs">
+        <span className="rounded-full bg-black/40 px-3 py-1">
+          {status === 'loading' ? 'Loading avatar…' : live ? (speaking ? '🔊 Aria speaking' : '👂 Listening') : status}
+        </span>
+        <span className="rounded-full bg-black/40 px-3 py-1 font-mono" title="Approximate API cost of this call">
+          ${cost.toFixed(4)}
+        </span>
+      </div>
+
+      {(!profile || adding) && status !== 'loading' && (
+        <Onboarding onDone={addProfile} onCancel={profile ? () => setAdding(false) : undefined} />
+      )}
+
+      {status === 'idle' && profile && !adding && (
+        <Home
+          profile={profile}
+          profiles={profiles}
+          sessions={sessions}
+          saving={saving}
+          onSwitch={switchProfile}
+          onNew={() => setAdding(true)}
+          onDelete={deleteProfile}
+          onPrefs={updatePrefs}
+          onRestore={restored}
+          settings={
+            <>
+            <label className="block">
+              AI provider
+              <select value={provider} onChange={(e) => pickProvider(e.target.value as Provider)} className="mt-1 w-full rounded bg-slate-900 px-2 py-1.5">
+                {(Object.keys(PROVIDERS) as Provider[]).map((p) => (
+                  <option key={p} value={p}>{PROVIDERS[p].name}</option>
+                ))}
+              </select>
+            </label>
+            <label className="block">
+              API key <span className="text-xs opacity-60">(stays on this phone · get one at {PROVIDERS[provider].keyUrl})</span>
+              <input
+                type="password"
+                value={apiKey}
+                onChange={(e) => setApiKey(e.target.value.trim())}
+                placeholder="Paste your key"
+                className="mt-1 w-full rounded bg-slate-900 px-2 py-1.5"
+              />
+            </label>
+            <div className="flex gap-2">
+              <select value={model} onChange={(e) => setModel(e.target.value)} className="min-w-0 flex-1 rounded bg-slate-900 px-2 py-1.5">
+                {models.length === 0 && <option value="">— enter key to load models —</option>}
+                {models.map((m) => (
+                  <option key={m}>{m}</option>
+                ))}
+              </select>
+              <select value={voice} onChange={(e) => setVoice(e.target.value)} className="rounded bg-slate-900 px-2 py-1.5">
+                {PROVIDERS[provider].voices.map((v) => (
+                  <option key={v}>{v}</option>
+                ))}
+              </select>
+            </div>
+            </>
+          }
+        />
+      )}
+
+      {status !== 'idle' && (!profile || store.prefsOf(profile).subtitles) && (
+      <div className="absolute inset-x-0 bottom-28 max-h-[30dvh] space-y-1 overflow-y-auto px-3">
+        {lines.slice(-4).map((l, i) => (
+          <p key={i} className={`w-fit max-w-[90%] rounded-lg px-3 py-1.5 text-sm ${l.who === 'you' ? 'ml-auto bg-violet-600' : 'bg-white text-slate-900'}`}>
+            {l.text}
+          </p>
+        ))}
+      </div>
+      )}
+
+      {error && <p className="absolute inset-x-3 bottom-24 rounded bg-red-600/90 px-3 py-1 text-xs">{error}</p>}
+
+      {profile && !adding && (
+      <div className="absolute inset-x-0 bottom-0 flex items-center justify-center gap-6 p-6 pb-[max(1.5rem,env(safe-area-inset-bottom))]">
+        {live && (
+          <button onClick={toggleMute} aria-label={muted ? 'Unmute microphone' : 'Mute microphone'} className={`size-14 rounded-full text-2xl ${muted ? 'bg-amber-500' : 'bg-slate-700'}`}>
+            {muted ? '🔇' : '🎙️'}
+          </button>
+        )}
+        <button
+          onClick={live ? stop : start}
+          disabled={status === 'loading' || status === 'connecting' || saving || (!live && (!apiKey || !model || !profile))}
+          className={`h-14 rounded-full px-8 font-semibold disabled:opacity-40 ${live ? 'bg-red-600' : 'bg-emerald-600'}`}
+        >
+          {live ? 'End call' : status === 'connecting' ? 'Connecting…' : 'Start call'}
+        </button>
+      </div>
+      )}
+
+      {TEST && live && (
+        <div className="absolute left-3 top-14 flex flex-col gap-1 text-xs">
+          {['hello', 'mistake', 'interrupt'].map((n) => (
+            <button key={n} onClick={() => mic.current?.inject(`./test-audio/${n}.wav`)} className="rounded bg-sky-700 px-2 py-1">
+              say: {n}
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  )
+}

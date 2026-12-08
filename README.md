@@ -1,0 +1,74 @@
+# Bolo AI 🗣️
+
+**Free, open-source AI English speaking tutor for Android — with a talking 3D face.**
+
+Have real voice calls with Aria, a 3D tutor who lip-syncs, blinks, listens when you interrupt and corrects your English as you speak. Bring your own Gemini, OpenAI or Grok key. No login, no server, no subscription.
+
+**[⬇ Download the APK](https://github.com/jawadtrader22/bolo-ai/releases/latest/download/BoloAI.apk)** · **[Website](https://jawadtrader22.github.io/bolo-ai/)**
+
+<p>
+  <img src="docs/img/call.jpg" width="230" alt="Voice call with the 3D tutor" />
+  <img src="docs/img/home.jpg" width="230" alt="Progress and lesson notes" />
+  <img src="docs/img/style.jpg" width="230" alt="Tutor style settings" />
+</p>
+
+## Features
+
+- **Talking 3D tutor** — real-time lip-sync, natural blinking, eye contact and idle motion
+- **Voice calls with barge-in** — interrupt any time; mic mute; idle calls auto-end
+- **Corrections your way** — gentle, every mistake, or a list at the end
+- **Memory** — each lesson is summarised (mistakes, new words, level) and revisited next time
+- **14 role-plays** — job interview, café, doctor, airport, visa interview, small talk…
+- **Tutor style** — speed, accent (US/UK/AU/IN), reply length, mood, native-language hints, subtitles
+- **Profiles** — one per learner, CEFR "Test me" placement, kid-safe mode under 13, streaks
+- **Live cost meter** — see what each call costs on your own key
+- **Backup & restore** — learners and lessons as one text backup (API keys never included)
+- **Offline-first data** — everything except the call itself works without internet
+
+## Providers
+
+| Provider | Default model | ≈ cost / 10 min | Get a key |
+|---|---|---|---|
+| Gemini Live (default) | `gemini-4-live` | ~$0.10 | [aistudio.google.com/apikey](https://aistudio.google.com/apikey) |
+| OpenAI Realtime | `gpt-realtime-2.1-mini` | ~$0.25 | [platform.openai.com/api-keys](https://platform.openai.com/api-keys) |
+| Grok Voice (xAI) | `grok-voice-latest` | ~$0.50 | [console.x.ai](https://console.x.ai) |
+
+Costs are estimates from test calls (Dec 2026). The key is stored only in the app's local storage on your phone and is sent only to the provider you choose.
+
+## Build from source
+
+```bash
+npm install
+npm run dev            # web version at http://localhost:5173 (add ?test for scripted test clips)
+npm run build
+npx cap sync android
+cd android-app && ./gradlew assembleDebug
+```
+
+For development you can prefill keys in `.env.development.local` (see `.env.development.local.example`). Dev keys are never included in production builds.
+
+Release signing reads `android-app/keystore.properties` (gitignored):
+
+```properties
+storeFile=bolo-release.jks
+storePassword=...
+keyAlias=bolo
+keyPassword=...
+```
+
+## Stack
+
+Vite + React + TypeScript + Tailwind → Capacitor (Android). Avatar: [TalkingHead](https://github.com/met4citizen/TalkingHead) + [HeadAudio](https://github.com/met4citizen/HeadAudio) (three.js). Voice: Gemini Live API, OpenAI Realtime API, xAI Voice Agent API over WebSockets.
+
+## Privacy
+
+There is no Bolo AI server. Profiles, lessons and keys live in your phone's storage. During a call, microphone audio goes directly to the AI provider you selected, under that provider's terms.
+
+## License
+
+Code: [MIT](LICENSE).
+
+Third-party assets keep their own licenses:
+- `public/avatars/avaturn.glb` — sample avatar from the TalkingHead project, made with Avaturn; **free for non-commercial use only**. Replace it before any commercial use.
+- `public/env/wooden_lounge.hdr` and `room-bg.jpg` — [Poly Haven](https://polyhaven.com/a/wooden_lounge), CC0.
+- TalkingHead and HeadAudio — MIT.

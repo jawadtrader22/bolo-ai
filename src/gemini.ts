@@ -1,0 +1,146 @@
+import { GoogleGenAI, Modality, Type, type LiveServerMessage, type UsageMetadata } from '@google/genai'
+
+// USD per 1M tokens, from ai.google.dev/gemini-api/docs/pricing (Live audio, Dec 2026).
+// ponytail: hardcoded; Phase 5 moves prices to editable settings.
+const PRICE = { textIn: 0.75, audioIn: 3, out: 12 }
+
+export function usageCost(u: UsageMetadata) {
+  // Each message bills the whole context for that turn. promptTokensDetails don't always add up to
+  // promptTokenCount; price the unlabeled rest at the audio rate so the estimate errs high, not low.
+  const audioIn = u.promptTokensDetails?.find((d) => d.modality === 'AUDIO')?.tokenCount ?? 0
+  const textIn = u.promptTokensDetails?.find((d) => d.modality === 'TEXT')?.tokenCount ?? 0
+  const otherIn = Math.max(0, (u.promptTokenCount ?? 0) - audioIn - textIn)
+  const out = (u.responseTokenCount ?? 0) + (u.thoughtsTokenCount ?? 0)
+  return (textIn * PRICE.textIn + (audioIn + otherIn) * PRICE.audioIn + out * PRICE.out) / 1e6
+}
+
+// The SDK's models.list() omits Live models, so read the REST list directly.
+export async function listLiveModels(apiKey: string) {
+  const out: string[] = []
+  let page = ''
+  do {
+    const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models?pageSize=200&pageToken=${page}`, {
+      headers: { 'x-goog-api-key': apiKey },
+    })
+    const j = await r.json()
+    if (!r.ok) throw new Error(j.error?.message ?? r.statusText)
+    for (const m of j.models ?? []) {
+      const id = m.name.replace('models/', '')
+      // live models that aren't for conversation
+      if (m.supportedGenerationMethods?.includes('bidiGenerateContent') && !/transcribe|translate|robotics/.test(id)) out.push(id)
+    }
+    page = j.nextPageToken ?? ''
+  } while (page)
+  return out
+}
+
+/** Newest plain "gemini-X-live" model, e.g. gemini-4-live over gemini-3.8-live. */
+export function defaultLiveModel(ids: string[]) {
+  const v = (id: string) => Number(/^gemini-([\d.]+)-live$/.exec(id)?.[1] ?? 0)
+  return [...ids].sort((a, b) => v(b) - v(a))[0] ?? ''
+}
+
+export type CallEvents = {
+  onAudio(pcm: ArrayBuffer, sampleRate: number): void
+  onInterrupted(): void
+  onTurnComplete(): void
+  onUserText(t: string): void
+  onModelText(t: string): void
+  onCost(usd: number): void // cost of this turn
+  onError(msg: string): void
+  onClose(reason: string): void
+}
+
+const toB64 = (buf: ArrayBuffer) => btoa(String.fromCharCode(...new Uint8Array(buf)))
+const fromB64 = (s: string) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0)).buffer
+
+export const GEMINI_VOICES = ['Aoede', 'Kore', 'Leda', 'Zephyr', 'Puck', 'Charon']
+export const GEMINI_RATE = 16000 // mic PCM rate Gemini expects
+
+export async function connectGemini(opt: { apiKey: string; model: string; voice: string; system: string }, ev: CallEvents) {
+  // SDK 3.8 defaults Live to v1, which the server rejects; v1beta works.
+  const ai = new GoogleGenAI({ apiKey: opt.apiKey, httpOptions: { apiVersion: 'v1beta' } })
+  const session = await ai.live.connect({
+    model: opt.model,
+    config: {
+      responseModalities: [Modality.AUDIO],
+      systemInstruction: opt.system,
+      inputAudioTranscription: {},
+      outputAudioTranscription: {},
+      // Every turn re-bills the whole context; cap it so long calls don't get pricier each turn.
+      contextWindowCompression: { triggerTokens: '16000', slidingWindow: { targetTokens: '8000' } },
+      speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: opt.voice } } },
+    },
+    callbacks: {
+      onmessage(m: LiveServerMessage) {
+        const c = m.serverContent
+        if (c?.interrupted) ev.onInterrupted()
+        for (const p of c?.modelTurn?.parts ?? []) {
+          const d = p.inlineData
+          if (d?.data && d.mimeType?.startsWith('audio/pcm')) {
+            ev.onAudio(fromB64(d.data), Number(/rate=(\d+)/.exec(d.mimeType)?.[1] ?? 24000))
+          }
+        }
+        if (c?.inputTranscription?.text) ev.onUserText(c.inputTranscription.text)
+        if (c?.outputTranscription?.text) ev.onModelText(c.outputTranscription.text)
+        if (c?.turnComplete) ev.onTurnComplete()
+        if (m.usageMetadata) ev.onCost(usageCost(m.usageMetadata))
+      },
+      onerror: (e: ErrorEvent) => ev.onClose(e.message || 'error'),
+      onclose: (e: CloseEvent) => ev.onClose(e.reason || 'closed'),
+    },
+  })
+  return {
+    sendAudio: (pcm: ArrayBuffer) => session.sendRealtimeInput({ audio: { data: toB64(pcm), mimeType: 'audio/pcm;rate=16000' } }),
+    sendText: (text: string) => session.sendRealtimeInput({ text }),
+    micOff: () => session.sendRealtimeInput({ audioStreamEnd: true }),
+    close: () => session.close(),
+  }
+}
+
+// Cheap text model for the end-of-call summary (not the live voice model).
+// ponytail: fixed model id, not in the cost meter (fractions of a cent); make it a setting if it disappears.
+const SUMMARY_MODEL = 'gemini-3.5-flash-lite'
+
+export type SessionNotes = { summary: string; newWords: string[]; mistakes: { wrong: string; right: string }[]; level: string }
+
+export const notesPrompt = (transcript: string) =>
+  `Transcript of an English speaking lesson (Tutor = AI tutor, Learner = student):
+
+${transcript}
+
+` +
+  `Write notes for the tutor's memory:
+- summary: 1 sentence, what was talked about and how the learner did.
+` +
+  `- newWords: useful English words or phrases the learner met or should learn (max 8).
+` +
+  `- mistakes: the learner's real grammar/word mistakes with the corrected form (max 5; empty if none).
+` +
+  `- level: the learner's CEFR level judged from their own sentences (A1..C2).`
+
+/** Turns the call transcript into short notes the tutor reads next time. */
+export async function summarizeCall(apiKey: string, prompt: string): Promise<SessionNotes> {
+  const ai = new GoogleGenAI({ apiKey, httpOptions: { apiVersion: 'v1beta' } })
+  const r = await ai.models.generateContent({
+    model: SUMMARY_MODEL,
+    contents: prompt,
+    config: {
+      responseMimeType: 'application/json',
+      responseSchema: {
+        type: Type.OBJECT,
+        properties: {
+          summary: { type: Type.STRING },
+          newWords: { type: Type.ARRAY, items: { type: Type.STRING } },
+          mistakes: {
+            type: Type.ARRAY,
+            items: { type: Type.OBJECT, properties: { wrong: { type: Type.STRING }, right: { type: Type.STRING } }, required: ['wrong', 'right'] },
+          },
+          level: { type: Type.STRING, enum: ['A1', 'A2', 'B1', 'B2', 'C1', 'C2'] },
+        },
+        required: ['summary', 'newWords', 'mistakes', 'level'],
+      },
+    },
+  })
+  return JSON.parse(r.text ?? '{}')
+}

@@ -1,0 +1,163 @@
+// Local-only learner data. No server, no login: everything lives in this device's storage.
+// ponytail: localStorage JSON (~5 MB cap ≈ thousands of sessions); move to IndexedDB if that ever fills.
+
+export const LEVELS = ['A1', 'A2', 'B1', 'B2', 'C1', 'C2'] as const
+export type Level = (typeof LEVELS)[number] | 'test'
+
+export type Profile = {
+  id: string
+  name: string
+  age: number
+  nativeLang: string
+  level: Level
+  goal: string
+  dailyMin: number
+  created: number
+  prefs?: Partial<Prefs>
+}
+
+/** How the tutor teaches. Per learner, chosen in Settings → Tutor style. */
+export type Prefs = {
+  speed: 'slow' | 'normal' | 'fast'
+  accent: 'any' | 'US' | 'UK' | 'AU' | 'IN'
+  correction: 'gentle' | 'instant' | 'end'
+  replies: 'short' | 'long'
+  personality: 'friendly' | 'formal' | 'funny'
+  nativeHelp: boolean
+  subtitles: boolean
+  scenario: string
+}
+export const DEFAULT_PREFS: Prefs = {
+  speed: 'normal', accent: 'any', correction: 'gentle', replies: 'short', personality: 'friendly', nativeHelp: true, subtitles: true, scenario: 'Free talk',
+}
+export const prefsOf = (p: Profile): Prefs => ({ ...DEFAULT_PREFS, ...p.prefs })
+export const SPEED_RATE = { slow: 0.85, normal: 1, fast: 1.15 } // OpenAI/Grok audio speed
+
+export const SCENARIOS: Record<string, string> = {
+  'Free talk': '',
+  'Job interview': 'You are the interviewer for a job the learner wants. Ask real interview questions one by one.',
+  'Café order': 'You are a barista in a busy café. The learner orders food and drinks.',
+  'At the doctor': 'You are a friendly doctor. The learner describes how they feel.',
+  'Airport & travel': 'You are an airport check-in agent, then an immigration officer.',
+  'Hotel check-in': 'You are a hotel receptionist. The learner checks in and asks about the hotel.',
+  'Shopping': 'You are a shop assistant in a clothes shop. The learner shops and asks about sizes and prices.',
+  'Small talk': 'You are a new neighbour making small talk: weather, hobbies, weekend plans.',
+  'Phone call': 'Role-play a phone call: the learner calls to book a table at a restaurant.',
+  'Visa interview': 'You are a polite visa officer at an embassy. Ask typical visa interview questions.',
+  'Office meeting': 'You are a colleague in a short team meeting. Discuss a project update.',
+  'Asking directions': 'You are a local person in a city. The learner asks how to get somewhere.',
+  'Describe your day': 'Ask the learner to describe their day in detail; practise past and present tenses.',
+  'Friendly debate': 'Pick an easy, light topic and have a friendly debate. Ask the learner to give reasons.',
+}
+
+export type Mistake = { wrong: string; right: string }
+export type Session = {
+  profileId: string
+  at: number
+  minutes: number
+  cost: number
+  summary: string
+  newWords: string[]
+  mistakes: Mistake[]
+  level?: Level
+}
+
+const read = <T,>(k: string, d: T): T => JSON.parse(localStorage.getItem(k) ?? 'null') ?? d
+const write = (k: string, v: unknown) => localStorage.setItem(k, JSON.stringify(v))
+
+export const getProfiles = () => read<Profile[]>('bolo.profiles', [])
+export const getActiveId = () => localStorage.getItem('bolo.active') ?? ''
+export const setActiveId = (id: string) => localStorage.setItem('bolo.active', id)
+export const getSessions = (profileId: string) =>
+  read<Session[]>('bolo.sessions', []).filter((s) => s.profileId === profileId).sort((a, b) => b.at - a.at)
+
+export function saveProfile(p: Profile) {
+  write('bolo.profiles', [...getProfiles().filter((x) => x.id !== p.id), p])
+}
+
+export function deleteProfile(id: string) {
+  write('bolo.profiles', getProfiles().filter((p) => p.id !== id))
+  write('bolo.sessions', read<Session[]>('bolo.sessions', []).filter((s) => s.profileId !== id))
+}
+
+export function addSession(s: Session) {
+  write('bolo.sessions', [...read<Session[]>('bolo.sessions', []), s])
+  // "Test me" learners get the level the tutor measured; chosen levels stay the learner's choice.
+  const p = getProfiles().find((x) => x.id === s.profileId)
+  if (p?.level === 'test' && s.level && s.level !== 'test') saveProfile({ ...p, level: s.level })
+}
+
+/** System prompt for the live tutor: profile + a short memory of recent sessions. */
+export function tutorPrompt(p: Profile, history: Session[]) {
+  const level =
+    p.level === 'test'
+      ? 'unknown. In the first 2-3 minutes find their CEFR level with natural, gradually harder questions. Never call it a test.'
+      : `${p.level} (CEFR). Match your words and speed to this level.`
+  // Keep memory short: the whole prompt is re-billed on every turn.
+  const memory = history
+    .slice(0, 5)
+    .map((s) => {
+      const m = s.mistakes.slice(0, 3).map((x) => `"${x.wrong}" → "${x.right}"`).join('; ')
+      return `- ${new Date(s.at).toDateString()}: ${s.summary}${m ? ` Mistakes: ${m}.` : ''}${s.newWords.length ? ` New words: ${s.newWords.slice(0, 6).join(', ')}.` : ''}`
+    })
+    .join('\n')
+
+  const f = prefsOf(p)
+  const accent = { any: '', US: 'American', UK: 'British', AU: 'Australian', IN: 'Indian' }[f.accent]
+  const style = {
+    friendly: 'a warm, patient',
+    formal: 'a polite, professional',
+    funny: 'a cheerful, playful (light jokes)',
+  }[f.personality]
+  const correct = {
+    gentle: 'If the learner makes a grammar or word mistake, first say the correct sentence once ("You can say: ..."), then continue.',
+    instant: 'Correct every grammar or word mistake right away: name the error in a few words, give the correct sentence, ask them to say it again.',
+    end: 'Do not interrupt to correct. Remember their mistakes; when they say goodbye (or after about 10 minutes) list the top 3 with corrections.',
+  }[f.correction]
+  const scene = SCENARIOS[f.scenario]
+
+  return `You are Aria, ${style} English speaking tutor on a video call. The learner sees your face.
+Learner:
+- Name: ${p.name}, age ${p.age}
+- Native language: ${p.nativeLang}
+- English level: ${level}
+- Goal: ${p.goal}
+Rules:
+- ${f.replies === 'short' ? 'Keep each reply short: 1-3 sentences' : 'Give fuller replies: 3-5 sentences with an example'}, then ask ONE question.
+- ${correct}
+- ${f.nativeHelp ? `If they are stuck or speak ${p.nativeLang}, give a tiny hint in ${p.nativeLang}, then return to English.` : `Speak only English, even if they use ${p.nativeLang}; rephrase more simply instead.`}${f.speed === 'normal' ? '' : `
+- Speak ${f.speed === 'slow' ? 'slowly and clearly, with short pauses' : 'at a natural, fast native pace'}.`}${accent ? `
+- Speak with a ${accent} English accent and use ${accent} words and spelling.` : ''}
+- ${scene ? `Role-play for this lesson: ${scene} Stay in the role; step out briefly only to correct.` : `Steer topics toward their goal (${p.goal}).`}${p.age < 13 ? '\n- The learner is a child: simple words, playful, kid-safe topics only.' : ''}
+- Be encouraging. Never lecture.
+${memory ? `What you remember from past sessions (newest first):\n${memory}\nNaturally revisit one past mistake and reuse a few past words.` : 'This is your first session together.'}`
+}
+
+/** First thing the tutor says, as a hidden instruction. */
+export function openingCue(p: Profile, history: Session[]) {
+  const scene = prefsOf(p).scenario
+  if (SCENARIOS[scene]) return `(${p.name} chose the role-play "${scene}". Greet them by name in one sentence, then start the role-play.)`
+  return history.length
+    ? `(${p.name} is back for another session. Greet them by name and mention one thing from last time in a few words.)`
+    : `(${p.name} just joined for the first time. Greet them by name, say you are Aria, their English partner, and ask one easy question.)`
+}
+
+/** Days in a row (ending today or yesterday) with at least one lesson. */
+export function streak(sessions: Session[]) {
+  const days = new Set(sessions.map((s) => new Date(s.at).toDateString()))
+  const d = new Date()
+  if (!days.has(d.toDateString())) d.setDate(d.getDate() - 1)
+  let n = 0
+  while (days.has(d.toDateString())) n++, d.setDate(d.getDate() - 1)
+  return n
+}
+
+/** Backup = every bolo.* entry (profiles, lessons). API keys are NOT included. */
+export const exportBackup = () =>
+  JSON.stringify(Object.fromEntries(Object.keys(localStorage).filter((k) => k.startsWith('bolo.')).map((k) => [k, localStorage.getItem(k)])))
+
+export function importBackup(json: string) {
+  const o = JSON.parse(json) as Record<string, string>
+  if (!o['bolo.profiles']) throw new Error('Not a Bolo AI backup')
+  for (const [k, v] of Object.entries(o)) if (k.startsWith('bolo.')) localStorage.setItem(k, v)
+}

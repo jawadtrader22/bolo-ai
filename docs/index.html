@@ -1,0 +1,325 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Bolo AI — Free AI English tutor with a talking 3D face</title>
+<meta name="description" content="Practise spoken English with a talking 3D tutor. Free, open source, no login. Bring your own Gemini, OpenAI or Grok key." />
+<meta property="og:title" content="Bolo AI — talk your way to fluent English" />
+<meta property="og:description" content="Free, open-source Android app. Real voice calls with a 3D AI tutor. Your key, your data." />
+<meta property="og:image" content="img/call.jpg" />
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🗣️</text></svg>" />
+<style>
+:root{
+  --bg:#07090f; --bg2:#0d1220; --card:rgba(255,255,255,.045); --line:rgba(255,255,255,.09);
+  --text:#eef2ff; --muted:#9aa4bf; --accent:#10b981; --accent2:#7c3aed; --warm:#f59e0b;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html{scroll-behavior:smooth}
+body{font-family:ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,Inter,sans-serif;background:var(--bg);color:var(--text);line-height:1.6;overflow-x:hidden}
+a{color:inherit;text-decoration:none}
+.wrap{max-width:1160px;margin:0 auto;padding:0 22px}
+
+/* background glows */
+.glow{position:fixed;inset:auto;width:620px;height:620px;border-radius:50%;filter:blur(120px);opacity:.28;pointer-events:none;z-index:-1}
+.g1{background:var(--accent2);top:-220px;left:-160px}
+.g2{background:var(--accent);top:30%;right:-260px;opacity:.18}
+.grid-bg{position:fixed;inset:0;z-index:-2;background-image:linear-gradient(var(--line) 1px,transparent 1px),linear-gradient(90deg,var(--line) 1px,transparent 1px);background-size:56px 56px;mask-image:radial-gradient(ellipse at 50% 0%,#000 20%,transparent 70%);opacity:.35}
+
+/* nav */
+nav{position:sticky;top:0;z-index:10;backdrop-filter:blur(14px);background:rgba(7,9,15,.6);border-bottom:1px solid var(--line)}
+nav .wrap{display:flex;align-items:center;gap:22px;height:64px}
+.logo{display:flex;align-items:center;gap:10px;font-weight:800;font-size:19px;letter-spacing:-.02em}
+.logo i{display:grid;place-items:center;width:34px;height:34px;border-radius:10px;background:linear-gradient(135deg,var(--accent),var(--accent2));font-style:normal;font-size:18px}
+nav .links{display:flex;gap:22px;margin-left:auto;color:var(--muted);font-size:14px}
+nav .links a:hover{color:var(--text)}
+.gh{display:inline-flex;align-items:center;gap:8px;border:1px solid var(--line);padding:7px 14px;border-radius:999px;font-size:14px}
+.gh:hover{background:var(--card)}
+@media(max-width:760px){nav .links{display:none}}
+
+/* hero */
+.hero{display:grid;grid-template-columns:1.1fr .9fr;gap:40px;align-items:center;padding-top:70px;padding-bottom:60px}
+.pill{display:inline-flex;align-items:center;gap:8px;padding:6px 14px;border-radius:999px;background:rgba(16,185,129,.12);border:1px solid rgba(16,185,129,.35);color:#6ee7b7;font-size:13px;font-weight:600}
+.pill b{width:7px;height:7px;border-radius:50%;background:var(--accent);box-shadow:0 0 0 0 rgba(16,185,129,.7);animation:ping 2s infinite}
+@keyframes ping{70%{box-shadow:0 0 0 10px rgba(16,185,129,0)}100%{box-shadow:0 0 0 0 rgba(16,185,129,0)}}
+h1{font-size:clamp(40px,6vw,68px);line-height:1.04;letter-spacing:-.035em;margin:20px 0 18px;font-weight:850}
+.grad{background:linear-gradient(90deg,#34d399,#a78bfa 55%,#f0abfc);-webkit-background-clip:text;background-clip:text;color:transparent}
+.lead{font-size:19px;color:var(--muted);max-width:560px}
+.cta{display:flex;flex-wrap:wrap;gap:14px;margin:32px 0 18px}
+.btn{display:inline-flex;align-items:center;gap:12px;border-radius:18px;font-weight:700;transition:.2s transform,.2s box-shadow}
+.btn:hover{transform:translateY(-2px)}
+.btn-dl{padding:18px 30px;font-size:19px;background:linear-gradient(135deg,#10b981,#059669);box-shadow:0 14px 40px -10px rgba(16,185,129,.65),inset 0 1px 0 rgba(255,255,255,.25)}
+.btn-dl:hover{box-shadow:0 20px 50px -10px rgba(16,185,129,.8)}
+.btn-dl small{display:block;font-size:12px;font-weight:500;opacity:.85}
+.btn-dl svg{width:28px;height:28px}
+.btn-ghost{padding:18px 24px;border:1px solid var(--line);background:var(--card)}
+.meta{display:flex;flex-wrap:wrap;gap:18px;color:var(--muted);font-size:13.5px}
+.meta span{display:inline-flex;align-items:center;gap:6px}
+
+/* phones */
+.phones{position:relative;height:620px}
+.phone{position:absolute;width:270px;aspect-ratio:375/812;border-radius:42px;padding:9px;background:linear-gradient(160deg,#2a3245,#0f1422);box-shadow:0 40px 80px -20px rgba(0,0,0,.8),0 0 0 1px rgba(255,255,255,.08) inset}
+.phone img{width:100%;height:100%;object-fit:cover;border-radius:34px;display:block}
+.phone::before{content:"";position:absolute;top:18px;left:50%;translate:-50%;width:70px;height:20px;border-radius:12px;background:#05070c;z-index:2}
+.p1{right:120px;top:10px;z-index:2;animation:float 7s ease-in-out infinite}
+.p2{right:0;top:90px;transform:rotate(6deg);opacity:.92;animation:float 7s ease-in-out -3.5s infinite}
+@keyframes float{50%{translate:0 -14px}}
+.bubble{position:absolute;z-index:3;padding:10px 14px;border-radius:16px;font-size:13px;font-weight:600;backdrop-filter:blur(10px);background:rgba(15,20,34,.8);border:1px solid var(--line);box-shadow:0 10px 30px rgba(0,0,0,.4)}
+.b1{left:0;top:120px}.b2{left:20px;bottom:90px}.b3{right:-6px;bottom:20px}
+@media(max-width:900px){.hero{grid-template-columns:1fr;padding-top:40px}.phones{height:560px;max-width:420px;margin:0 auto;width:100%}.p1{right:auto;left:0}.b1{display:none}}
+
+/* sections */
+section{padding:84px 0}
+.eyebrow{color:var(--accent);font-weight:700;font-size:13px;letter-spacing:.14em;text-transform:uppercase}
+h2{font-size:clamp(30px,4vw,44px);letter-spacing:-.03em;line-height:1.12;margin:10px 0 14px}
+.sub{color:var(--muted);max-width:640px;font-size:17px}
+.center{text-align:center}.center .sub{margin:0 auto}
+
+.stats{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;margin-top:-10px}
+.stat{padding:22px;border-radius:20px;background:var(--card);border:1px solid var(--line);text-align:center}
+.stat b{display:block;font-size:30px;letter-spacing:-.02em}
+.stat span{color:var(--muted);font-size:13px}
+@media(max-width:700px){.stats{grid-template-columns:repeat(2,1fr)}}
+
+.features{display:grid;grid-template-columns:repeat(3,1fr);gap:16px;margin-top:44px}
+.f{position:relative;padding:26px;border-radius:22px;background:linear-gradient(180deg,rgba(255,255,255,.055),rgba(255,255,255,.02));border:1px solid var(--line);overflow:hidden;transition:.25s border-color,.25s transform}
+.f:hover{border-color:rgba(16,185,129,.45);transform:translateY(-3px)}
+.f .n{position:absolute;top:18px;right:20px;font-size:12px;color:var(--muted);font-weight:700;opacity:.6}
+.f .ic{width:46px;height:46px;border-radius:14px;display:grid;place-items:center;font-size:23px;background:rgba(124,58,237,.16);border:1px solid rgba(124,58,237,.3);margin-bottom:16px}
+.f h3{font-size:17.5px;margin-bottom:6px;letter-spacing:-.01em}
+.f p{color:var(--muted);font-size:14.5px}
+@media(max-width:900px){.features{grid-template-columns:repeat(2,1fr)}}
+@media(max-width:600px){.features{grid-template-columns:1fr}}
+
+.split{display:grid;grid-template-columns:1fr 1fr;gap:56px;align-items:center}
+.split .phone{position:relative;margin:0 auto;width:290px}
+.checks{list-style:none;margin-top:22px;display:grid;gap:12px}
+.checks li{display:flex;gap:12px;align-items:flex-start;color:#d5dcf0}
+.checks li::before{content:"✓";flex:none;display:grid;place-items:center;width:24px;height:24px;border-radius:8px;background:rgba(16,185,129,.18);color:#34d399;font-weight:800;font-size:13px;margin-top:1px}
+@media(max-width:900px){.split{grid-template-columns:1fr}.split.rev .phone{order:-1}}
+
+.steps{display:grid;grid-template-columns:repeat(3,1fr);gap:16px;margin-top:44px;counter-reset:s}
+.step{padding:28px;border-radius:22px;background:var(--card);border:1px solid var(--line)}
+.step::before{counter-increment:s;content:counter(s);display:grid;place-items:center;width:40px;height:40px;border-radius:12px;background:linear-gradient(135deg,var(--accent),var(--accent2));font-weight:800;margin-bottom:16px}
+.step h3{margin-bottom:6px}.step p{color:var(--muted);font-size:14.5px}
+@media(max-width:800px){.steps{grid-template-columns:1fr}}
+
+table{width:100%;border-collapse:separate;border-spacing:0;margin-top:40px;border:1px solid var(--line);border-radius:20px;overflow:hidden;font-size:15px}
+th,td{padding:16px 18px;text-align:left;border-bottom:1px solid var(--line)}
+th{background:rgba(255,255,255,.04);color:var(--muted);font-weight:600;font-size:13px;text-transform:uppercase;letter-spacing:.06em}
+tr:last-child td{border-bottom:0}
+td .tag{font-size:11.5px;padding:3px 9px;border-radius:999px;background:rgba(16,185,129,.15);color:#6ee7b7;margin-left:8px;font-weight:700}
+.tbl{overflow-x:auto}
+.note{color:var(--muted);font-size:13px;margin-top:12px}
+
+.faq{max-width:780px;margin:40px auto 0;display:grid;gap:12px}
+.faq details{border:1px solid var(--line);border-radius:18px;background:var(--card);padding:18px 22px}
+.faq summary{cursor:pointer;font-weight:650;list-style:none;display:flex;justify-content:space-between;gap:12px}
+.faq summary::after{content:"+";color:var(--accent);font-size:22px;line-height:1;transition:.2s}
+.faq details[open] summary::after{rotate:45deg}
+.faq p{color:var(--muted);margin-top:10px;font-size:15px}
+
+.final{margin:20px 0 80px;padding:56px 30px;border-radius:32px;text-align:center;background:radial-gradient(ellipse at top,rgba(124,58,237,.35),transparent 60%),linear-gradient(180deg,#111830,#0b1020);border:1px solid var(--line)}
+.final .cta{justify-content:center}
+footer{border-top:1px solid var(--line);padding:30px 0;color:var(--muted);font-size:13.5px}
+footer .wrap{display:flex;flex-wrap:wrap;gap:14px;justify-content:space-between}
+
+.reveal{opacity:0;translate:0 24px;transition:.7s opacity,.7s translate}
+.reveal.in{opacity:1;translate:0 0}
+@media(prefers-reduced-motion:reduce){.reveal{opacity:1;translate:0}.p1,.p2,.pill b{animation:none}}
+</style>
+</head>
+<body>
+<div class="grid-bg"></div><div class="glow g1"></div><div class="glow g2"></div>
+
+<nav>
+  <div class="wrap">
+    <a href="#" class="logo"><i>🗣️</i>Bolo AI</a>
+    <div class="links"><a href="#features">Features</a><a href="#style">Customize</a><a href="#providers">Cost</a><a href="#faq">FAQ</a></div>
+    <a class="gh" href="https://github.com/jawadtrader22/bolo-ai" target="_blank" rel="noopener">
+      <svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>
+      <span>Star on GitHub</span>
+    </a>
+  </div>
+</nav>
+
+<header class="wrap hero">
+  <div>
+    <span class="pill"><b></b> Free · Open source · No login</span>
+    <h1>Talk your way to <span class="grad">fluent English.</span></h1>
+    <p class="lead">Bolo AI is a talking 3D tutor on your phone. Have real voice conversations, get corrected as you speak, and watch your progress grow — with your own AI key, and no subscription.</p>
+    <div class="cta">
+      <a class="btn btn-dl js-dl" href="https://github.com/jawadtrader22/bolo-ai/releases/latest/download/BoloAI.apk">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12m0 0l-5-5m5 5l5-5M4 19h16"/></svg>
+        <span>Download APK<small class="js-ver">Android · v1.0.0</small></span>
+      </a>
+      <a class="btn btn-ghost" href="#how">How it works →</a>
+    </div>
+    <div class="meta">
+      <span>📱 Android 8+</span><span class="js-size">📦 ~12 MB</span><span>🔒 Data stays on your phone</span><span class="js-date"></span>
+    </div>
+  </div>
+  <div class="phones">
+    <div class="phone p2"><img src="img/home.jpg" alt="Bolo AI home screen with progress and last lesson notes" /></div>
+    <div class="phone p1"><img src="img/call.jpg" alt="Bolo AI voice call with the 3D tutor Aria" /></div>
+    <div class="bubble b1">🎙️ “Yesterday I go to market…”</div>
+    <div class="bubble b2">✅ You can say: “I <span style="color:#34d399">went</span>”</div>
+    <div class="bubble b3">💸 $0.02 this call</div>
+  </div>
+</header>
+
+<div class="wrap stats reveal">
+  <div class="stat"><b>3</b><span>AI providers</span></div>
+  <div class="stat"><b>14</b><span>role-play topics</span></div>
+  <div class="stat"><b>$0</b><span>subscription</span></div>
+  <div class="stat"><b>100%</b><span>on-device data</span></div>
+</div>
+
+<section id="features">
+  <div class="wrap">
+    <div class="center reveal">
+      <div class="eyebrow">Features</div>
+      <h2>Everything a speaking tutor should do</h2>
+      <p class="sub">Built for real conversation practice — not flashcards, not chat bubbles.</p>
+    </div>
+    <div class="features">
+      <div class="f reveal"><span class="n">01</span><div class="ic">🧑‍🏫</div><h3>Talking 3D tutor</h3><p>Aria blinks, looks at you, moves naturally and lip-syncs every word in real time.</p></div>
+      <div class="f reveal"><span class="n">02</span><div class="ic">📞</div><h3>Real voice calls</h3><p>Speak naturally. Interrupt any time — the tutor stops and listens, like a real person.</p></div>
+      <div class="f reveal"><span class="n">03</span><div class="ic">✍️</div><h3>Instant corrections</h3><p>Mistakes are fixed as you talk: “You can say…”. Gentle, strict, or saved for the end.</p></div>
+      <div class="f reveal"><span class="n">04</span><div class="ic">🧠</div><h3>Remembers you</h3><p>Every lesson is summarised. Next time, Aria revisits your past mistakes and new words.</p></div>
+      <div class="f reveal"><span class="n">05</span><div class="ic">🎭</div><h3>14 role-plays</h3><p>Job interview, café order, doctor, airport, visa interview, small talk and more.</p></div>
+      <div class="f reveal"><span class="n">06</span><div class="ic">🌍</div><h3>Help in your language</h3><p>Stuck? Get a tiny hint in Urdu, Hindi, Arabic, Bengali and more — then back to English.</p></div>
+      <div class="f reveal"><span class="n">07</span><div class="ic">📈</div><h3>Level check & progress</h3><p>“Test me” finds your CEFR level (A1–C2). Track lessons, minutes, words and your streak.</p></div>
+      <div class="f reveal"><span class="n">08</span><div class="ic">👨‍👩‍👧</div><h3>Family profiles</h3><p>Separate learners on one phone, each with their own history. Kid-safe mode for under 13s.</p></div>
+      <div class="f reveal"><span class="n">09</span><div class="ic">💸</div><h3>Live cost meter</h3><p>See what each call costs in real time. Mute or silence costs nothing; idle calls auto-end.</p></div>
+      <div class="f reveal"><span class="n">10</span><div class="ic">🔑</div><h3>Bring your own key</h3><p>Gemini, OpenAI or Grok. Your key is stored only on your phone and talks directly to the AI.</p></div>
+      <div class="f reveal"><span class="n">11</span><div class="ic">💾</div><h3>Backup & restore</h3><p>Copy all learners and lessons as one backup. Keys are never included.</p></div>
+      <div class="f reveal"><span class="n">12</span><div class="ic">🧩</div><h3>Open source</h3><p>MIT-licensed code. Read it, fork it, improve it. No ads, no tracking, no account.</p></div>
+    </div>
+  </div>
+</section>
+
+<section id="style">
+  <div class="wrap split">
+    <div class="reveal">
+      <div class="eyebrow">Make it yours</div>
+      <h2>A tutor that teaches your way</h2>
+      <p class="sub">Every learner picks their own tutor style. Settings work offline and are saved per profile.</p>
+      <ul class="checks">
+        <li><span><b>Speaking speed</b> — slow, normal or fast</span></li>
+        <li><span><b>Accent</b> — American, British, Australian or Indian English</span></li>
+        <li><span><b>Corrections</b> — gentle, every mistake, or a summary at the end</span></li>
+        <li><span><b>Reply length & mood</b> — short or detailed; friendly, formal or funny</span></li>
+        <li><span><b>Native-language hints</b> and <b>subtitles</b> on or off</span></li>
+        <li><span><b>Voice & model</b> — choose from each provider's voices and models</span></li>
+      </ul>
+    </div>
+    <div class="phone reveal"><img src="img/style.jpg" alt="Tutor style settings: speed, accent, corrections, reply length, mood" /></div>
+  </div>
+</section>
+
+<section>
+  <div class="wrap split rev">
+    <div class="phone reveal"><img src="img/onboarding.jpg" alt="One question at a time onboarding" /></div>
+    <div class="reveal">
+      <div class="eyebrow">Personal from minute one</div>
+      <h2>Six quick questions. Then just talk.</h2>
+      <p class="sub">Name, age, native language, level, goal and daily target — one at a time. Aria uses them to pick topics, words and pace that fit you.</p>
+      <ul class="checks">
+        <li><span>Goals: job interview, travel, exams, business, daily conversation, confidence</span></li>
+        <li><span>Daily target of 5, 10 or 20 minutes with a streak counter</span></li>
+        <li><span>Lesson notes after every call: summary, mistakes → corrections, new words</span></li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+<section id="how">
+  <div class="wrap">
+    <div class="center reveal">
+      <div class="eyebrow">How it works</div>
+      <h2>Up and talking in 2 minutes</h2>
+    </div>
+    <div class="steps">
+      <div class="step reveal"><h3>Install the APK</h3><p>Tap Download, open the file and allow “install unknown apps” once. No Play Store account needed.</p></div>
+      <div class="step reveal"><h3>Paste a free key</h3><p>Get a Gemini key free at aistudio.google.com/apikey (or use OpenAI / Grok). Paste it in Settings.</p></div>
+      <div class="step reveal"><h3>Press Start call</h3><p>Allow the microphone and say hello. Aria greets you by name and the lesson begins.</p></div>
+    </div>
+  </div>
+</section>
+
+<section id="providers">
+  <div class="wrap">
+    <div class="center reveal">
+      <div class="eyebrow">Your key, your choice</div>
+      <h2>Pay the AI directly. Usually cents.</h2>
+      <p class="sub">No middleman and no markup. You pay your AI provider only for the minutes you talk.</p>
+    </div>
+    <div class="tbl reveal">
+      <table>
+        <tr><th>Provider</th><th>Default model</th><th>Approx. cost / 10 min</th><th>Best for</th></tr>
+        <tr><td>Gemini Live <span class="tag">DEFAULT</span></td><td>gemini-4-live</td><td>~$0.10</td><td>Cheapest, fast, free tier to start</td></tr>
+        <tr><td>OpenAI Realtime</td><td>gpt-realtime-2.1-mini</td><td>~$0.25</td><td>Very natural voice, great interruptions</td></tr>
+        <tr><td>Grok Voice (xAI)</td><td>grok-voice-latest</td><td>~$0.50</td><td>Expressive voices</td></tr>
+      </table>
+    </div>
+    <p class="note center">Estimates from our test calls (Dec 2026); real cost depends on how much you and the tutor talk. The app shows the live cost of every call.</p>
+  </div>
+</section>
+
+<section id="faq">
+  <div class="wrap">
+    <div class="center reveal"><div class="eyebrow">FAQ</div><h2>Questions</h2></div>
+    <div class="faq">
+      <details class="reveal"><summary>Is it really free?</summary><p>The app is free and open source with no ads or subscription. The AI provider bills your own API key for the minutes you talk — usually a few cents a lesson. Gemini has a free tier to start.</p></details>
+      <details class="reveal"><summary>Where is my data stored?</summary><p>Only on your phone. Profiles, lessons and your API key never touch any Bolo AI server — there is none. During a call your voice goes straight from your phone to the provider you chose.</p></details>
+      <details class="reveal"><summary>Does it work offline?</summary><p>Your profiles, history, progress and settings all work offline. The voice call itself needs internet because the AI runs in the cloud.</p></details>
+      <details class="reveal"><summary>Android says “unknown app” — is it safe?</summary><p>The APK is built from the public source code on GitHub and signed with the same key every release. Android shows this warning for any app installed outside the Play Store.</p></details>
+      <details class="reveal"><summary>Can kids use it?</summary><p>Yes. Enter an age under 13 and the tutor switches to simple words and kid-safe topics. Each child can have their own profile.</p></details>
+      <details class="reveal"><summary>iPhone?</summary><p>Not yet. The app is built with web tech (Capacitor), so an iOS build is possible — contributions welcome.</p></details>
+    </div>
+  </div>
+</section>
+
+<div class="wrap">
+  <div class="final reveal">
+    <h2>Start speaking English today.</h2>
+    <p class="sub" style="margin:0 auto">Free forever. Open source. Your phone, your key, your progress.</p>
+    <div class="cta">
+      <a class="btn btn-dl js-dl" href="https://github.com/jawadtrader22/bolo-ai/releases/latest/download/BoloAI.apk">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12m0 0l-5-5m5 5l5-5M4 19h16"/></svg>
+        <span>Download APK<small class="js-ver">Android · v1.0.0</small></span>
+      </a>
+      <a class="btn btn-ghost" href="https://github.com/jawadtrader22/bolo-ai" target="_blank" rel="noopener">View source</a>
+    </div>
+  </div>
+</div>
+
+<footer>
+  <div class="wrap">
+    <span>© Bolo AI contributors · MIT License</span>
+    <span>3D avatar: TalkingHead (MIT) · Room lighting: Poly Haven (CC0)</span>
+    <span><a href="https://github.com/jawadtrader22/bolo-ai/releases">All releases</a> · <a href="https://github.com/jawadtrader22/bolo-ai/issues">Report a bug</a></span>
+  </div>
+</footer>
+
+<script>
+// Latest release info from GitHub (falls back to the static text if offline / rate-limited).
+fetch('https://api.github.com/repos/jawadtrader22/bolo-ai/releases/latest')
+  .then(r => r.ok ? r.json() : Promise.reject())
+  .then(rel => {
+    const apk = rel.assets.find(a => a.name.endsWith('.apk'))
+    document.querySelectorAll('.js-ver').forEach(e => e.textContent = 'Android · ' + rel.tag_name)
+    if (apk) {
+      document.querySelectorAll('.js-dl').forEach(e => e.href = apk.browser_download_url)
+      document.querySelector('.js-size').textContent = '📦 ' + (apk.size / 1048576).toFixed(1) + ' MB'
+    }
+    document.querySelector('.js-date').textContent = '🗓️ Updated ' + new Date(rel.published_at).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' })
+  })
+  .catch(() => {})
+
+const io = new IntersectionObserver(es => es.forEach(e => e.isIntersecting && (e.target.classList.add('in'), io.unobserve(e.target))), { threshold: .12 })
+document.querySelectorAll('.reveal').forEach(el => io.observe(el))
+</script>
+</body>
+</html>
