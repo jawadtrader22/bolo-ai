@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { useBack } from './back'
 import { FOCUS, GOALS, INTERESTS, LEVELS, toggle, type Level, type Profile } from './store'
 
 const LANGS = ['Urdu', 'Hindi', 'Punjabi', 'Bengali', 'Arabic', 'Persian', 'Turkish', 'Spanish', 'Portuguese', 'Indonesian']
@@ -41,6 +42,7 @@ export function Chips({ all, picked, onToggle, small }: { all: string[]; picked:
 /** One question per screen. Returns a new profile; nothing leaves the device. */
 export default function Onboarding({ onDone, onCancel }: { onDone(p: Profile): void; onCancel?: () => void }) {
   const [step, setStep] = useState(0)
+  useBack(step > 0, () => setStep((n) => n - 1)) // phone back = previous question
   const [p, setP] = useState({ name: '', age: '', nativeLang: '', level: '' as Level | '', dailyMin: 10 })
   const [goals, setGoals] = useState<string[]>([])
   const [focus, setFocus] = useState<string[]>([])

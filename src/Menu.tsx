@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { FOCUS, GOALS, INTERESTS, GOAL_XP, exportBackup, importBackup, prefsOf, progress, toggle, xpOf, type Prefs, type Profile, type Session } from './store'
 import { Chips } from './Onboarding'
 import UpdateCheck from './Update'
+import { useBack } from './back'
 
 type Props = {
   profile: Profile
@@ -42,6 +43,8 @@ const sel = 'w-full rounded-lg bg-slate-900 px-2 py-2'
 /** The ⋮ menu: everything that isn't "talk now" lives here. Full screen, one section at a time. */
 export default function Menu(props: Props) {
   const [sec, setSec] = useState<Section | null>(null)
+  useBack(true, props.onClose) // phone back: section → menu list → closed
+  useBack(!!sec, () => setSec(null))
   const meta = SECTIONS.find((s) => s[0] === sec)
   const pr = progress(props.profile, props.sessions)
 
@@ -88,13 +91,35 @@ export default function Menu(props: Props) {
         {sec === 'learners' && <Learners {...props} />}
         {sec === 'backup' && <Backup onRestore={props.onRestore} />}
         {sec === 'about' && (
-          <div className={`${card} space-y-3`}>
-            <UpdateCheck />
-            <p className="text-xs opacity-60">
-              Bolo AI v{__APP_VERSION__} · free &amp; open source (MIT) · no account, no ads, no tracking.{' '}
-              <a href="https://github.com/jawadtrader22/bolo-ai" className="underline">GitHub</a>
-            </p>
-          </div>
+          <>
+            <div className={`${card} space-y-3`}>
+              <UpdateCheck />
+              <p className="text-xs opacity-60">Bolo AI v{__APP_VERSION__} · free &amp; open source (MIT) · no account, no ads, no tracking.</p>
+            </div>
+            <div className={card}>
+              <p className="text-xs uppercase tracking-wider opacity-50">Developer</p>
+              <div className="mt-2 flex items-center gap-3">
+                <div className="grid size-12 shrink-0 place-items-center rounded-full bg-gradient-to-br from-emerald-500 to-emerald-700 text-lg font-bold">MJ</div>
+                <div className="min-w-0">
+                  <p className="font-semibold">Muhammad Jawad</p>
+                  <p className="text-xs opacity-60">Designed &amp; built Bolo AI</p>
+                </div>
+              </div>
+              <div className="mt-3 grid gap-2">
+                {[
+                  ['GitHub profile', '@jawadtrader22', 'https://github.com/jawadtrader22'],
+                  ['Source code', 'jawadtrader22/bolo-ai', 'https://github.com/jawadtrader22/bolo-ai'],
+                  ['Like the app?', '⭐ Star it on GitHub', 'https://github.com/jawadtrader22/bolo-ai/stargazers'],
+                  ['Found a bug or have an idea?', 'Open an issue', 'https://github.com/jawadtrader22/bolo-ai/issues/new'],
+                ].map(([k, v, href]) => (
+                  <a key={href} href={href} target="_blank" rel="noopener" className="flex items-center justify-between rounded-lg bg-white/5 px-3 py-2">
+                    <span className="text-xs opacity-60">{k}</span>
+                    <span className="font-medium text-emerald-400">{v} ↗</span>
+                  </a>
+                ))}
+              </div>
+            </div>
+          </>
         )}
       </div>
     </div>

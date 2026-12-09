@@ -89,6 +89,12 @@ export type Session = {
 const read = <T,>(k: string, d: T): T => JSON.parse(localStorage.getItem(k) ?? 'null') ?? d
 const write = (k: string, v: unknown) => localStorage.setItem(k, JSON.stringify(v))
 
+// App-wide API spend (all learners, every call, even calls too short to save as a lesson).
+// First run after the update: seeded from the costs already stored with lessons.
+export const getTotalCost = (): number =>
+  read<number | null>('bolo.totalCost', null) ?? read<Session[]>('bolo.sessions', []).reduce((t, s) => t + (s.cost || 0), 0)
+export const addCost = (usd: number) => write('bolo.totalCost', getTotalCost() + usd)
+
 export const getProfiles = () => read<Profile[]>('bolo.profiles', [])
 export const getActiveId = () => localStorage.getItem('bolo.active') ?? ''
 export const setActiveId = (id: string) => localStorage.setItem('bolo.active', id)

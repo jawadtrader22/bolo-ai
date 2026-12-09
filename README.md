@@ -26,7 +26,7 @@ Have real voice calls with Aria, a 3D tutor who lip-syncs, blinks, listens when 
 - **One key per provider** — save Gemini, OpenAI and Grok keys side by side and switch any time
 - **In-app updates** — ⋮ menu → Updates & about → Check for updates; a new version downloads straight from GitHub Releases
 - **Profiles** — one per learner, CEFR "Test me" placement, kid-safe mode under 13, streaks
-- **Live cost meter** — see what each call costs on your own key
+- **Live cost meter** — this call's cost and your all-time total, each can be turned on or off
 - **Backup & restore** — learners and lessons as one text backup (API keys never included)
 - **Offline-first data** — everything except the call itself works without internet
 

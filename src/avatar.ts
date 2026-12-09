@@ -25,8 +25,9 @@ async function setRoom(head: any, hdrUrl: string) {
 }
 
 // Camera height per screen state. Measured eye line on a 375x812 portrait: 0.5 → ~23% from top, 0.3 → ~33%.
+// Call uses 0.5 too: face, neck and collar stay above the subtitles (max 30dvh) like a real video call.
 // Keeps the face above the Home sheet (idle) and above the subtitles (call).
-export const FACE_Y = { idle: 0.5, call: 0.3 }
+export const FACE_Y = { idle: 0.5, call: 0.5 }
 export const HAPPY = {
   mouthSmile: 0.75, cheekSquintLeft: 0.4, cheekSquintRight: 0.4, eyeSquintLeft: 0.15, eyeSquintRight: 0.15,
   mouthDimpleLeft: 0.2, mouthDimpleRight: 0.2, mouthUpperUpLeft: 0.08, mouthUpperUpRight: 0.08, browInnerUp: 0.12,

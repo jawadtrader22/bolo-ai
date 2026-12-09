@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { createPortal } from 'react-dom'
+import { useBack } from './back'
 
 // In-app update check against the public GitHub releases (no server of our own, no auth: 60 checks/hour/IP).
 // Download = open the APK URL: on Android the WebView hands it to the browser, which downloads it;
@@ -34,6 +35,7 @@ export default function UpdateCheck() {
   }
 
   const close = () => setS({ kind: 'idle' })
+  useBack(s.kind === 'latest' || s.kind === 'update' || s.kind === 'error', close)
   return (
     <>
       <button onClick={check} disabled={s.kind === 'checking'} className="w-full rounded-lg bg-white/10 py-2 text-sm hover:bg-white/15 disabled:opacity-60">

@@ -6,6 +6,7 @@ import { RT_RATE, RT_VOICES, connectRealtime, listRtModels, summarizeRt } from '
 import Onboarding from './Onboarding'
 import Home from './Home'
 import Menu from './Menu'
+import { exitApp, setRootBack, useBack } from './back'
 import * as store from './store'
 
 type Provider = 'gemini' | 'openai' | 'grok'
@@ -82,6 +83,14 @@ export default function App() {
   const [lines, setLines] = useState<Line[]>([])
   const [cost, setCost] = useState(0)
   const [menuOpen, setMenuOpen] = useState(false)
+  const [ask, setAsk] = useState<'exit' | 'end' | null>(null) // phone back with nothing open
+  const [total, setTotal] = useState(store.getTotalCost)
+  const [showCost, setShowCost] = useState(() => ({ session: ls('bolo.costSession') !== 'off', total: ls('bolo.costTotal') !== 'off' }))
+  const toggleCost = (k: 'session' | 'total') =>
+    setShowCost((c) => {
+      localStorage.setItem(k === 'session' ? 'bolo.costSession' : 'bolo.costTotal', c[k] ? 'off' : 'on')
+      return { ...c, [k]: !c[k] }
+    })
   // One saved key per provider, so the learner can switch provider later without re-pasting.
   const keyOf = (p: Provider) => ls(`key.${p}`) || (p === 'gemini' ? ls('geminiKey') : '') || DEV_KEYS[p]
   const [savedKeys, setSavedKeys] = useState(() => ({ gemini: keyOf('gemini'), openai: keyOf('openai'), grok: keyOf('grok') }))
@@ -234,6 +243,8 @@ export default function App() {
           onCost: (usd: number) => {
             costRef.current += usd
             setCost(costRef.current)
+            store.addCost(usd)
+            setTotal(store.getTotalCost())
           },
           onError: (msg: string) => setError(msg),
           onClose: (reason: string) => {
@@ -361,8 +372,12 @@ export default function App() {
   }, [status, muted])
 
   const live = status === 'live'
+  // Phone back: open layers close one by one (see back.ts); then "End lesson?" on a call, "Exit?" at home.
+  useBack(adding && !!profile, () => setAdding(false))
+  useBack(!!ask, () => setAsk(null))
+  setRootBack(() => setAsk(status === 'live' || status === 'connecting' ? 'end' : 'exit'))
   return (
-    <div className="relative h-dvh w-full overflow-hidden bg-[#3a2a1c]">
+    <div className="relative h-dvh w-full overflow-clip bg-[#3a2a1c]">
       <div ref={bgRef} className="absolute -inset-6 bg-cover bg-center transition-transform duration-300 ease-out" style={{ backgroundImage: "url('./env/room-bg.jpg')" }} />
       <div ref={stageRef} className="absolute inset-0" />
 
@@ -371,9 +386,18 @@ export default function App() {
         <span className="rounded-full bg-black/40 px-3 py-1">
           {status === 'loading' ? 'Loading avatar…' : status === 'connecting' ? 'Connecting…' : speaking ? '🔊 Aria speaking' : '👂 Listening'}
         </span>
-        {status !== 'loading' && (
-          <span className="rounded-full bg-black/40 px-3 py-1 font-mono" title="Approximate API cost of this call">
-            ${cost.toFixed(4)}
+        {status !== 'loading' && (showCost.session || showCost.total) && (
+          <span className="flex gap-1.5 font-mono">
+            {showCost.session && (
+              <span className="rounded-full bg-black/40 px-3 py-1" title="Approximate API cost of this call">
+                <span className="font-sans opacity-60">Session </span>${cost.toFixed(4)}
+              </span>
+            )}
+            {showCost.total && (
+              <span className="rounded-full bg-black/40 px-3 py-1" title="Approximate API cost of all calls on this phone">
+                <span className="font-sans opacity-60">Total </span>${total.toFixed(4)}
+              </span>
+            )}
           </span>
         )}
       </div>
@@ -441,6 +465,16 @@ export default function App() {
                   </div>
                 </div>
               ))}
+              <div className="rounded-xl border border-white/10 bg-white/5 p-3">
+                <p className="font-medium">Cost meter</p>
+                <p className="text-xs opacity-60">Approximate spend on your keys: ${total.toFixed(4)} so far on this phone.</p>
+                <label className="mt-2 flex items-center gap-2">
+                  <input type="checkbox" checked={showCost.session} onChange={() => toggleCost('session')} /> Show this call's cost
+                </label>
+                <label className="mt-1 flex items-center gap-2">
+                  <input type="checkbox" checked={showCost.total} onChange={() => toggleCost('total')} /> Show total cost
+                </label>
+              </div>
               <div className="flex gap-2">
                 <select value={model} onChange={(e) => setModel(e.target.value)} aria-label="Model" className="min-w-0 flex-1 rounded bg-slate-900 px-2 py-1.5">
                   {models.length === 0 && <option value="">— save a key to load models —</option>}
@@ -504,7 +538,7 @@ export default function App() {
           const d = e.currentTarget
           stick.current = d.scrollHeight - d.scrollTop - d.clientHeight < 40 // user scrolled up = stop auto-follow
         }}
-        className="absolute inset-x-0 bottom-24 max-h-[36dvh] space-y-1.5 overflow-y-auto overscroll-contain scroll-smooth px-3 pt-10 [mask-image:linear-gradient(to_bottom,transparent,black_2.5rem)]"
+        className="absolute inset-x-0 bottom-24 max-h-[30dvh] space-y-1.5 overflow-y-auto overscroll-contain scroll-smooth px-3 pt-10 [mask-image:linear-gradient(to_bottom,transparent,black_2.5rem)]"
       >
         {lines.map((l, i) => (
           <p key={i} className={`w-fit max-w-[90%] rounded-lg px-3 py-1.5 text-sm ${l.who === 'you' ? 'ml-auto bg-violet-600' : 'bg-white text-slate-900'}`}>
@@ -531,6 +565,24 @@ export default function App() {
           {live ? 'End lesson' : status === 'connecting' ? 'Connecting…' : 'Talk with Aria'}
         </button>
       </div>
+      )}
+
+      {ask && (
+        <div role="dialog" aria-modal="true" onClick={() => setAsk(null)} className="fixed inset-0 z-50 grid place-items-center bg-black/60 p-6 backdrop-blur-sm">
+          <div onClick={(e) => e.stopPropagation()} className="w-full max-w-xs rounded-2xl bg-slate-900 p-5 text-center shadow-2xl ring-1 ring-white/10">
+            <p className="text-lg font-semibold">{ask === 'end' ? 'End this lesson?' : 'Leave Bolo AI?'}</p>
+            <p className="mt-1 text-sm opacity-70">{ask === 'end' ? 'Your progress so far will be saved.' : 'Your lessons and progress are saved on this phone.'}</p>
+            <div className="mt-5 grid grid-cols-2 gap-2">
+              <button onClick={() => setAsk(null)} className="rounded-full bg-white/10 py-2.5">{ask === 'end' ? 'Keep talking' : 'Stay'}</button>
+              <button
+                onClick={() => (setAsk(null), ask === 'end' ? stop() : exitApp())}
+                className={`rounded-full py-2.5 font-semibold ${ask === 'end' ? 'bg-red-600' : 'bg-emerald-600'}`}
+              >
+                {ask === 'end' ? 'End lesson' : 'Exit'}
+              </button>
+            </div>
+          </div>
+        </div>
       )}
 
       {TEST && live && (
