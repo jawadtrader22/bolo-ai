@@ -11,7 +11,7 @@ import Practice from './Practice'
 import Report from './Report'
 import { reschedule, setRemind } from './native'
 import { AutoUpdate } from './Update'
-import { greetingId, lineText, type LineId } from './voice'
+import { greetingId, lineText, setupLine, type LineId } from './voice'
 import { exitApp, setRootBack, useBack } from './back'
 import * as store from './store'
 
@@ -510,7 +510,7 @@ export default function App() {
       )}
 
       {(!profile || adding) && status !== 'loading' && (
-        <Onboarding onDone={addProfile} onCancel={profile ? () => setAdding(false) : undefined} onRestore={restored} onStep={(i) => talk(`onb${i}` as LineId)} />
+        <Onboarding onDone={addProfile} onCancel={profile ? () => setAdding(false) : undefined} onRestore={restored} onSay={(ev) => { const id = setupLine(ev); if (id) talk(id) }} />
       )}
 
       {status === 'idle' && profile && !adding && (

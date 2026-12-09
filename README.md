@@ -14,7 +14,7 @@ Have real voice calls with Aria, a 3D tutor who lip-syncs, blinks, listens when 
 
 ## Features
 
-- **Aria greets you** — a different hello each time you open the app (morning, evening, "missed you"…) and she asks the setup questions out loud; these lines are pre-recorded, so they cost nothing
+- **Aria greets you** — a different hello each time you open the app (morning, evening, "missed you"…) and she talks you through setup, asking each question in her own words and reacting to your answers (your language, level, goals…); these lines are pre-recorded, so they cost nothing
 - **Talking 3D tutor** — real-time lip-sync, natural blinking, eye contact and idle motion
 - **Voice calls with barge-in** — interrupt any time; mic mute; idle calls auto-end
 - **Corrections your way** — gentle, every mistake, or a list at the end

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useBack } from './back'
 import { FOCUS, GOALS, INTERESTS, LEVELS, importBackup, toggle, type Level, type Profile } from './store'
 
@@ -40,10 +40,17 @@ export function Chips({ all, picked, onToggle, small }: { all: string[]; picked:
 }
 
 /** One question per screen. Returns a new profile; nothing leaves the device. */
-type Props = { onDone(p: Profile): void; onCancel?: () => void; onRestore?: () => void; onStep?: (i: number) => void }
-export default function Onboarding({ onDone, onCancel, onRestore, onStep }: Props) {
+// onSay events: "q:<step>" question, "lang:<name>" / "level:<A1..test>" / "min:<n>" a choice, "pick" a multi-select chip.
+type Props = { onDone(p: Profile): void; onCancel?: () => void; onRestore?: () => void; onSay?: (ev: string) => void }
+export default function Onboarding({ onDone, onCancel, onRestore, onSay }: Props) {
   const [step, setStep] = useState(0)
-  useEffect(() => onStep?.(step), [step]) // Aria asks each question out loud
+  const picks = useRef(0) // chip reactions this step: only the first two, so she doesn't chatter
+  useEffect(() => {
+    picks.current = 0
+    onSay?.(`q:${step}`) // Aria asks each question out loud
+  }, [step])
+  const react = (ev: string) => onSay?.(ev)
+  const chipPicked = (list: string[], v: string) => !list.includes(v) && picks.current++ < 2 && react('pick')
   useBack(step > 0, () => setStep((n) => n - 1)) // phone back = previous question
   const [p, setP] = useState({ name: '', age: '', nativeLang: '', level: '' as Level | '', dailyMin: 10 })
   const [goals, setGoals] = useState<string[]>([])
@@ -69,7 +76,7 @@ export default function Onboarding({ onDone, onCancel, onRestore, onStep }: Prop
       body: (
         <div className="flex flex-wrap gap-2">
           {LANGS.map((l) => (
-            <button type="button" key={l} onClick={() => set('nativeLang')(l)} className={chip(p.nativeLang === l)}>{l}</button>
+            <button type="button" key={l} onClick={() => (p.nativeLang !== l && react(`lang:${l}`), set('nativeLang')(l))} className={chip(p.nativeLang === l)}>{l}</button>
           ))}
           <input value={LANGS.includes(p.nativeLang) ? '' : p.nativeLang} onChange={(e) => set('nativeLang')(e.target.value)} placeholder="Other…" aria-label="Other native language" className="w-32 rounded-full bg-white/10 px-4 py-2 text-sm outline-none" />
         </div>
@@ -81,7 +88,7 @@ export default function Onboarding({ onDone, onCancel, onRestore, onStep }: Prop
       body: (
         <div className="grid gap-2">
           {([...LEVELS, 'test'] as Level[]).map((l) => (
-            <button type="button" key={l} onClick={() => set('level')(l)} className={`${chip(p.level === l)} flex justify-between rounded-lg text-left`}>
+            <button type="button" key={l} onClick={() => (p.level !== l && react(`level:${l}`), set('level')(l))} className={`${chip(p.level === l)} flex justify-between rounded-lg text-left`}>
               <b>{l === 'test' ? 'Test me' : l}</b>
               <span className="opacity-80">{LEVEL_HINT[l]}</span>
             </button>
@@ -92,19 +99,19 @@ export default function Onboarding({ onDone, onCancel, onRestore, onStep }: Prop
     {
       q: 'Why do you want to learn English?',
       ok: goals.length > 0,
-      body: <>{hint}<Chips all={GOALS} picked={goals} onToggle={(v) => setGoals((x) => toggle(x, v))} /></>,
+      body: <>{hint}<Chips all={GOALS} picked={goals} onToggle={(v) => (chipPicked(goals, v), setGoals((x) => toggle(x, v)))} /></>,
     },
     {
       q: 'What should Aria help you with most?',
       ok: true,
       optional: focus.length === 0,
-      body: <>{hint}<Chips all={Object.keys(FOCUS)} picked={focus} onToggle={(v) => setFocus((x) => toggle(x, v))} /></>,
+      body: <>{hint}<Chips all={Object.keys(FOCUS)} picked={focus} onToggle={(v) => (chipPicked(focus, v), setFocus((x) => toggle(x, v)))} /></>,
     },
     {
       q: 'What do you like talking about?',
       ok: true,
       optional: interests.length === 0,
-      body: <>{hint}<Chips all={INTERESTS} picked={interests} onToggle={(v) => setInterests((x) => toggle(x, v))} /></>,
+      body: <>{hint}<Chips all={INTERESTS} picked={interests} onToggle={(v) => (chipPicked(interests, v), setInterests((x) => toggle(x, v)))} /></>,
     },
     {
       q: 'How many minutes a day?',
@@ -112,7 +119,7 @@ export default function Onboarding({ onDone, onCancel, onRestore, onStep }: Prop
       body: (
         <div className="flex gap-2">
           {MINUTES.map((m) => (
-            <button type="button" key={m} onClick={() => set('dailyMin')(m)} className={chip(p.dailyMin === m)}>{m} min</button>
+            <button type="button" key={m} onClick={() => (p.dailyMin !== m && react(`min:${m}`), set('dailyMin')(m))} className={chip(p.dailyMin === m)}>{m} min</button>
           ))}
         </div>
       ),
