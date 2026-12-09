@@ -26,9 +26,14 @@ Have real voice calls with Aria, a 3D tutor who lip-syncs, blinks, listens when 
 - **One key per provider** — save Gemini, OpenAI and Grok keys side by side and switch any time
 - **In-app updates** — ⋮ menu → Updates & about → Check for updates; a new version downloads straight from GitHub Releases
 - **Profiles** — one per learner, CEFR "Test me" placement, kid-safe mode under 13, streaks
+- **Screen stays on during lessons** — like a video call, it won't dim mid-conversation
 - **Live cost meter** — this call's cost and your all-time total, each can be turned on or off
 - **Backup & restore** — learners and lessons as one text backup (API keys never included)
 - **Offline-first data** — everything except the call itself works without internet
+
+## Upgrading from v1.0.5 or older
+
+From v1.0.6 the app id is `io.github.jawadtrader22.boloai` (was `com.boloai.app`, a name other apps also use), registered for Android developer verification. It installs as a new app, so move your data once: in the old app open **⋮ → Backup & restore → Copy backup**, install the new APK, tap **Have a backup? Restore** on its first screen and paste it, then uninstall the old app. API keys are not in the backup; paste them again.
 
 ## Providers
 

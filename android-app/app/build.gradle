@@ -13,13 +13,13 @@ def ks = new Properties()
 if (ksFile.exists()) ks.load(new FileInputStream(ksFile))
 
 android {
-    namespace = "com.boloai.app"
+    namespace = "io.github.jawadtrader22.boloai"
     compileSdk = rootProject.ext.compileSdkVersion
     defaultConfig {
-        applicationId "com.boloai.app"
+        applicationId "io.github.jawadtrader22.boloai"
         minSdkVersion rootProject.ext.minSdkVersion
-        versionCode 7
-        versionName "1.0.5"
+        versionCode 8
+        versionName "1.0.6"
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.

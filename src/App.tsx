@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { registerPlugin } from '@capacitor/core'
 import { FACE_Y, createAvatar, type Avatar } from './avatar'
 import { startMic } from './mic'
 import { GEMINI_RATE, GEMINI_VOICES, connectGemini, defaultLiveModel, listLiveModels, notesPrompt, summarizeCall } from './gemini'
@@ -41,6 +42,8 @@ const AVATARS: Record<string, AvatarCfg> = {
   custom: { label: 'My own avatar (.glb)', baseline: { headRotateX: -0.05 } },
 }
 const CUSTOM_FILE = 'avatar.glb'
+
+const Screen = registerPlugin<{ keepOn(o: { on: boolean }): Promise<void> }>('Screen') // android-app/.../ScreenPlugin.java
 
 type Line = { who: 'you' | 'tutor'; text: string }
 type Call = { sendAudio(p: ArrayBuffer): void; sendText(t: string): void; micOff(): void; close(): void }
@@ -175,6 +178,17 @@ export default function App() {
       .catch((e) => !stale && setError('Key check failed: ' + e.message))
     return () => void (stale = true)
   }, [provider, apiKey])
+
+  // Keep the screen on while a lesson runs (native flag on Android; Wake Lock API in browsers).
+  useEffect(() => {
+    if (status !== 'live' && status !== 'connecting') return
+    let lock: WakeLockSentinel | null = null
+    Screen.keepOn({ on: true }).catch(() => navigator.wakeLock?.request('screen').then((l) => (lock = l)).catch(() => {}))
+    return () => {
+      Screen.keepOn({ on: false }).catch(() => {})
+      lock?.release()
+    }
+  }, [status])
 
   // Move the camera so the face stays clear of the panel shown in each state.
   useEffect(() => {
@@ -404,7 +418,7 @@ export default function App() {
       )}
 
       {(!profile || adding) && status !== 'loading' && (
-        <Onboarding onDone={addProfile} onCancel={profile ? () => setAdding(false) : undefined} />
+        <Onboarding onDone={addProfile} onCancel={profile ? () => setAdding(false) : undefined} onRestore={restored} />
       )}
 
       {status === 'idle' && profile && !adding && (

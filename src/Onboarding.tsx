@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useBack } from './back'
-import { FOCUS, GOALS, INTERESTS, LEVELS, toggle, type Level, type Profile } from './store'
+import { FOCUS, GOALS, INTERESTS, LEVELS, importBackup, toggle, type Level, type Profile } from './store'
 
 const LANGS = ['Urdu', 'Hindi', 'Punjabi', 'Bengali', 'Arabic', 'Persian', 'Turkish', 'Spanish', 'Portuguese', 'Indonesian']
 const LEVEL_HINT: Record<Level, string> = {
@@ -40,7 +40,7 @@ export function Chips({ all, picked, onToggle, small }: { all: string[]; picked:
 }
 
 /** One question per screen. Returns a new profile; nothing leaves the device. */
-export default function Onboarding({ onDone, onCancel }: { onDone(p: Profile): void; onCancel?: () => void }) {
+export default function Onboarding({ onDone, onCancel, onRestore }: { onDone(p: Profile): void; onCancel?: () => void; onRestore?: () => void }) {
   const [step, setStep] = useState(0)
   useBack(step > 0, () => setStep((n) => n - 1)) // phone back = previous question
   const [p, setP] = useState({ name: '', age: '', nativeLang: '', level: '' as Level | '', dailyMin: 10 })
@@ -140,6 +140,25 @@ export default function Onboarding({ onDone, onCancel }: { onDone(p: Profile): v
         <div className="flex items-center justify-between text-xs opacity-70">
           <span>Bolo AI · step {step + 1} of {steps.length}</span>
           {onCancel && <button type="button" onClick={onCancel}>Cancel</button>}
+          {/* first run: bring learners + lessons over from another phone or the old app id */}
+          {!onCancel && onRestore && step === 0 && (
+            <button
+              type="button"
+              className="underline"
+              onClick={() => {
+                const t = prompt('Paste your Bolo AI backup (old app: ⋮ → Backup & restore → Copy backup).')
+                if (!t) return
+                try {
+                  importBackup(t)
+                  onRestore()
+                } catch (e) {
+                  alert('Restore failed: ' + (e as Error).message)
+                }
+              }}
+            >
+              Have a backup? Restore
+            </button>
+          )}
         </div>
         <div className="h-1 overflow-hidden rounded bg-white/10">
           <div className="h-full bg-emerald-500 transition-all" style={{ width: `${((step + 1) / steps.length) * 100}%` }} />
