@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from 'react'
+import { marks } from './marks'
 import { registerPlugin } from '@capacitor/core'
 import { FACE_Y, createAvatar, type Avatar } from './avatar'
 import { startMic } from './mic'
-import { GEMINI_RATE, GEMINI_VOICES, connectGemini, defaultLiveModel, listLiveModels, notesPrompt, summarizeCall } from './gemini'
-import { RT_RATE, RT_VOICES, connectRealtime, listRtModels, summarizeRt } from './realtime'
+import { GEMINI_RATE, GEMINI_VOICES, SCRIPT_LANGS, connectGemini, defaultLiveModel, listLiveModels, notesPrompt, quickText, scriptPrompt, summarizeCall } from './gemini'
+import { RT_RATE, RT_VOICES, connectRealtime, listRtModels, quickTextRt, summarizeRt } from './realtime'
 import Onboarding from './Onboarding'
 import Home from './Home'
 import Menu from './Menu'
@@ -295,8 +296,26 @@ export default function App() {
     if (d && stick.current) d.scrollTop = d.scrollHeight
   }, [lines])
 
+  // The learner's finished line, rewritten in their own script (Urdu stays Urdu, not Hindi/Roman letters).
+  function fixScript(line: Line) {
+    const L = profile?.nativeLang ?? ''
+    const orig = line.text.trim()
+    // ponytail: skip plain-English lines by a word list; Roman Urdu/Hindi without these words stays as heard
+    if (!SCRIPT_LANGS.includes(L) || !(/[^\x00-\x7F]/.test(orig) || /\b(hai|hain|nahi|nahin|mein|kya|aap|mujhe|main|bahut|bohat|kar|karo|ho|ka|ki|ke|se|ko|yeh|ye|woh|tha|thi|acha|accha|theek|haan|ji)\b/i.test(orig))) return
+    const pv = callProvider.current
+    const prompt = scriptPrompt(orig, L)
+    ;(pv === 'gemini' ? quickText(callKey.current, prompt) : quickTextRt(pv, callKey.current, prompt))
+      .then((fixed) => {
+        if (!fixed || fixed === orig || fixed.length > orig.length * 3) return
+        line.text = fixed
+        setLines((ls) => ls.map((l) => (l.who === 'you' && l.text.trim() === orig ? { ...l, text: fixed } : l)))
+      })
+      .catch(() => {}) // keep the line as heard
+  }
+
   const say = (who: Line['who'], text: string) => {
     const t = transcript.current
+    if (who === 'tutor' && t[t.length - 1]?.who === 'you') fixScript(t[t.length - 1])
     if (t[t.length - 1]?.who === who) t[t.length - 1] = { who, text: t[t.length - 1].text + text }
     else t.push({ who, text })
     setLines((ls) => {
@@ -359,8 +378,8 @@ export default function App() {
       }
       const c =
         provider === 'gemini'
-          ? await connectGemini({ apiKey, model, voice, system, lessonTool: course }, ev)
-          : await connectRealtime({ provider, apiKey, model, voice, system, speed: store.SPEED_RATE[store.prefsOf(profile).speed], lessonTool: course }, ev)
+          ? await connectGemini({ apiKey, model, voice, system, lessonTool: course, langs: store.LANG_CODE[profile.nativeLang] ? [store.LANG_CODE[profile.nativeLang], 'en'] : undefined }, ev)
+          : await connectRealtime({ provider, apiKey, model, voice, system, speed: store.SPEED_RATE[store.prefsOf(profile).speed], lessonTool: course, native: /^english$/i.test(profile.nativeLang) ? undefined : profile.nativeLang }, ev)
       call.current = c
       callStart.current = Date.now()
       lastSpeech.current = Date.now()
@@ -753,8 +772,18 @@ export default function App() {
         className={`absolute inset-x-0 ${typing && live ? 'bottom-40' : 'bottom-24'} max-h-[30dvh] space-y-1.5 overflow-y-auto overscroll-contain scroll-smooth px-3 pt-10 [mask-image:linear-gradient(to_bottom,transparent,black_2.5rem)]`}
       >
         {lines.map((l, i) => (
-          <p key={i} className={`w-fit max-w-[90%] rounded-lg px-3 py-1.5 text-sm ${l.who === 'you' ? 'ml-auto bg-violet-600' : 'bg-white text-slate-900'}`}>
-            {l.text}
+          <p key={i} dir="auto" className={`w-fit max-w-[90%] rounded-lg px-3 py-1.5 text-sm leading-relaxed ${l.who === 'you' ? 'ml-auto bg-violet-600' : 'bg-white text-slate-900'}`}>
+            {l.who === 'you'
+              ? l.text
+              : marks(l.text).map((m, j) =>
+                  m.k ? (
+                    <mark key={j} className={`rounded-md px-1.5 py-0.5 font-bold [box-decoration-break:clone] ${m.k === 'say' ? 'bg-emerald-200 text-emerald-950' : 'bg-amber-200 text-amber-950'}`}>
+                      {m.k === 'say' && '🔁 '}{m.t}
+                    </mark>
+                  ) : (
+                    m.t
+                  ),
+                )}
           </p>
         ))}
       </div>

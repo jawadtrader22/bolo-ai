@@ -70,6 +70,10 @@ export const INTERESTS = [
   'Movies & TV', 'Music', 'Sports & cricket', 'Food & cooking', 'Travel & places', 'Technology', 'Business & money',
   'Games', 'Books & stories', 'Family & friends', 'Fashion', 'Science & nature', 'News', 'Culture & festivals',
 ]
+// Speech-recognition language codes (Gemini Live supported list); other languages are auto-detected.
+export const LANG_CODE: Record<string, string> = {
+  Urdu: 'ur', Hindi: 'hi', Punjabi: 'pa', Bengali: 'bn', Arabic: 'ar', Persian: 'fa', Turkish: 'tr', Spanish: 'es', Portuguese: 'pt-BR', Indonesian: 'id',
+}
 export const toggle = (list: string[], v: string) => (list.includes(v) ? list.filter((x) => x !== v) : [...list, v])
 export const SPEED_RATE = { slow: 0.85, normal: 1, fast: 1.15 } // OpenAI/Grok audio speed
 
@@ -290,6 +294,7 @@ Rules:
 - Speak with a ${accent} English accent and use ${accent} words and spelling.` : ''}
 - ${scene ? `Role-play for this lesson: ${scene} Stay in the role; step out briefly only to correct.` : `Steer topics toward their goals (${goals})${topics}.`}${p.age < 13 ? '\n- The learner is a child: simple words, playful, kid-safe topics only.' : ''}
 - Never end the call or say goodbye on your own, and never say "see you next time" or "next session": the learner decides when to stop (they have an End button). Say goodbye only if they say they want to stop.${flow}
+- When you give a word or sentence to learn or repeat, say it on its own, clearly, right after "say" or "repeat" (e.g. Say: I went to the market.), so it stands out in the subtitles.
 - Be encouraging. Never lecture.
 ${memory ? `What you remember from past sessions (newest first):\n${memory}\nNaturally revisit one past mistake and reuse a few past words.` : 'This is your first session together.'}`
 }

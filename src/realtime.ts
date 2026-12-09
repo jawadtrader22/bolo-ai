@@ -53,7 +53,7 @@ const fromB64 = (s: string) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0)).
 export const RT_RATE = 24000 // mic + speaker PCM rate for both providers
 
 export async function connectRealtime(
-  opt: { provider: RtProvider; apiKey: string; model: string; voice: string; system: string; speed: number; lessonTool?: boolean },
+  opt: { provider: RtProvider; apiKey: string; model: string; voice: string; system: string; speed: number; lessonTool?: boolean; native?: string },
   ev: CallEvents,
 ) {
   let ws: WebSocket
@@ -94,7 +94,7 @@ export async function connectRealtime(
                 ...tools,
                 output_modalities: ['audio'],
                 audio: {
-                  input: { format: pcm, turn_detection: vad, transcription: { model: 'gpt-live-transcribe' } },
+                  input: { format: pcm, turn_detection: vad, transcription: { model: 'gpt-live-transcribe', ...(opt.native && { prompt: `English learner who sometimes speaks ${opt.native}. Write English in English and ${opt.native} in ${opt.native}'s own script (e.g. Urdu in Urdu script, never Hindi).` }) } },
                   output: { format: pcm, voice: opt.voice, speed: opt.speed },
                 },
               }
@@ -160,6 +160,19 @@ export async function connectRealtime(
 }
 
 const SUMMARY_MODEL: Record<RtProvider, string> = { openai: 'gpt-5.4-nano', grok: 'grok-4.3' }
+
+/** One-shot plain text answer from the cheap chat model (subtitle clean-up). */
+export async function quickTextRt(provider: RtProvider, apiKey: string, prompt: string) {
+  const base = provider === 'openai' ? 'https://api.openai.com/v1' : 'https://api.x.ai/v1'
+  const r = await fetch(`${base}/chat/completions`, {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${apiKey}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ model: SUMMARY_MODEL[provider], messages: [{ role: 'user', content: prompt }] }),
+  })
+  const j = await r.json()
+  if (!r.ok) throw new Error(j.error?.message ?? r.statusText)
+  return (j.choices[0].message.content as string).trim()
+}
 
 /** End-of-call notes via the provider's chat endpoint (OpenAI-compatible on both). */
 export async function summarizeRt(provider: RtProvider, apiKey: string, prompt: string): Promise<SessionNotes> {

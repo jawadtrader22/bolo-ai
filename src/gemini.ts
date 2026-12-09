@@ -65,7 +65,7 @@ const fromB64 = (s: string) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0)).
 export const GEMINI_VOICES = ['Aoede', 'Kore', 'Leda', 'Zephyr', 'Puck', 'Charon']
 export const GEMINI_RATE = 16000 // mic PCM rate Gemini expects
 
-export async function connectGemini(opt: { apiKey: string; model: string; voice: string; system: string; lessonTool?: boolean }, ev: CallEvents) {
+export async function connectGemini(opt: { apiKey: string; model: string; voice: string; system: string; lessonTool?: boolean; langs?: string[] }, ev: CallEvents) {
   // SDK 3.8 defaults Live to v1, which the server rejects; v1beta works.
   const ai = new GoogleGenAI({ apiKey: opt.apiKey, httpOptions: { apiVersion: 'v1beta' } })
   const session = await ai.live.connect({
@@ -73,7 +73,8 @@ export async function connectGemini(opt: { apiKey: string; model: string; voice:
     config: {
       responseModalities: [Modality.AUDIO],
       systemInstruction: opt.system,
-      inputAudioTranscription: {},
+      // Hint the learner's languages so e.g. Urdu speech is written in Urdu script, not Hindi
+      inputAudioTranscription: opt.langs?.length ? { languageCodes: opt.langs } : {},
       outputAudioTranscription: {},
       // Every turn re-bills the whole context; cap it so long calls don't get pricier each turn.
       contextWindowCompression: { triggerTokens: '16000', slidingWindow: { targetTokens: '8000' } },
@@ -164,6 +165,19 @@ export async function summarizeCall(apiKey: string, prompt: string): Promise<Ses
   })
   return JSON.parse(r.text ?? '{}')
 }
+
+/** One-shot plain text answer from the cheap model (subtitle clean-up). */
+export async function quickText(apiKey: string, prompt: string) {
+  const ai = new GoogleGenAI({ apiKey, httpOptions: { apiVersion: 'v1beta' } })
+  return (await ai.models.generateContent({ model: SUMMARY_MODEL, contents: prompt })).text?.trim() ?? ''
+}
+
+// Speech-to-text writes Hindustani as Hindi or Roman letters; rewrite the learner's own words in their script.
+export const SCRIPT_LANGS = ['Urdu', 'Hindi', 'Punjabi', 'Bengali', 'Arabic', 'Persian']
+export const scriptPrompt = (text: string, lang: string) =>
+  `A learner of English said this, mixing English and ${lang}. Speech-to-text wrote the ${lang} words in Latin letters (like "meri", "hai", "kya") or in another script. ` +
+  `Rewrite it with every ${lang} word in ${lang} script${lang === 'Urdu' ? ' (Urdu Nastaliq letters as used in Pakistan, never Hindi/Devanagari)' : lang === 'Punjabi' ? ' (Shahmukhi if it sounds Pakistani, else Gurmukhi)' : ''}, ` +
+  `and keep real English words (like "English", "market") in English letters. Do not translate, correct or add anything. If it is all English, return it unchanged. Output only the text.\n\n${text}`
 
 export type SpeechScore = { overall: number; words: { word: string; score: number }[]; tip: string }
 
