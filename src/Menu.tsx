@@ -22,6 +22,7 @@ type Props = {
 }
 
 const STYLE: [keyof Prefs, string, [string, string][]][] = [
+  ['native', 'Teaching mode', [['auto', 'Auto (by level)'], ['teacher', 'Teacher: explains in my language'], ['hints', 'Hints when stuck'], ['english', 'English only']]],
   ['speed', 'Speaking speed', [['slow', 'Slow'], ['normal', 'Normal'], ['fast', 'Fast']]],
   ['accent', 'Accent', [['any', 'Any'], ['US', 'American'], ['UK', 'British'], ['AU', 'Australian'], ['IN', 'Indian']]],
   ['correction', 'Corrections', [['gentle', 'Gentle'], ['instant', 'Every mistake'], ['end', 'At the end']]],
@@ -259,7 +260,6 @@ function Style({ profile, onPrefs }: Props) {
       </div>
       <div className={`${card} space-y-2 text-xs`}>
         {([
-          ['nativeHelp', `Hints in ${profile.nativeLang} when I'm stuck`],
           ['subtitles', 'Show subtitles during the call'],
           ['motion', 'Motion effects (room moves gently when you tilt)'],
           ['greet', 'Aria says hello when I open the app'],

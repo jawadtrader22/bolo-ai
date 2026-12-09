@@ -16,6 +16,15 @@ export type Profile = {
   prefs?: Partial<Prefs>
 }
 
+/** How much the tutor uses the learner's own language. auto: Teacher for A1-A2, Hints for B1 / unknown level, English from B2. */
+export type Native = 'auto' | 'teacher' | 'hints' | 'english'
+export const NATIVE_MODES: [Native, string, string][] = [
+  ['auto', '✨', 'Auto'],
+  ['teacher', '🧑‍🏫', 'Teacher'],
+  ['hints', '💡', 'Hints'],
+  ['english', '🔤', 'English'],
+]
+
 /** How the tutor teaches. Per learner, chosen in Settings → Tutor style. */
 export type Prefs = {
   speed: 'slow' | 'normal' | 'fast'
@@ -23,7 +32,7 @@ export type Prefs = {
   correction: 'gentle' | 'instant' | 'end'
   replies: 'short' | 'long'
   personality: 'friendly' | 'formal' | 'funny'
-  nativeHelp: boolean
+  native: Native
   subtitles: boolean
   motion: boolean
   greet: boolean // Aria says a pre-recorded hello when the app opens
@@ -34,13 +43,19 @@ export type Prefs = {
   interests: string[]
 }
 export const DEFAULT_PREFS: Prefs = {
-  speed: 'normal', accent: 'any', correction: 'gentle', replies: 'short', personality: 'friendly', nativeHelp: true, subtitles: true,
+  speed: 'normal', accent: 'any', correction: 'gentle', replies: 'short', personality: 'friendly', native: 'auto', subtitles: true,
   motion: !matchMedia('(prefers-reduced-motion: reduce)').matches, // OS default; the learner's toggle wins
   greet: true,
   scenario: 'Course', // guided lesson path; learners can pick free talk or a role-play instead
   goals: [], focus: [], interests: [],
 }
-export const prefsOf = (p: Profile): Prefs => ({ ...DEFAULT_PREFS, goals: p.goal ? [p.goal] : [], ...p.prefs })
+export const prefsOf = (p: Profile): Prefs => ({
+  ...DEFAULT_PREFS,
+  goals: p.goal ? [p.goal] : [],
+  // v1.0.x had an on/off "nativeHelp" switch; off means English only
+  ...((p.prefs as { nativeHelp?: boolean } | undefined)?.nativeHelp === false && { native: 'english' as Native }),
+  ...p.prefs,
+})
 
 export const GOALS = ['Daily conversation', 'Job interview', 'Study / exams', 'Travel', 'Work & business', 'Confidence speaking', 'Moving abroad']
 // What each focus area asks of the tutor.
@@ -186,6 +201,33 @@ export function addSession(s: Session) {
   if (p?.level === 'test' && s.level && s.level !== 'test') saveProfile({ ...p, level: s.level })
 }
 
+/** The mode actually used. Auto follows the course level, so the learner's language fades out as they move up. */
+export function nativeMode(p: Profile, history: Session[]): Exclude<Native, 'auto'> {
+  const m = prefsOf(p).native
+  if (/^english$/i.test(p.nativeLang.trim())) return 'english'
+  if (m !== 'auto') return m
+  if (p.level === 'test') return 'hints'
+  const lv = courseNext(p, history).level
+  return lv === 'A1' || lv === 'A2' ? 'teacher' : lv === 'B1' ? 'hints' : 'english'
+}
+
+// Teacher = how a good bilingual teacher works with beginners: explain in their language, practise in English.
+function nativeRule(p: Profile, history: Session[]) {
+  const L = p.nativeLang
+  return {
+    teacher: `Teacher mode: the learner is a beginner who understands ${L} best. Speak like a bilingual teacher, naturally mixing ${L} and English (the way people casually mix them in daily life, e.g. Roman Hinglish / Urdu-English).
+  - Your greeting, instructions, explanations, correction rules, questions and praise: in ${L} (mixed with English words, never pure formal ${L}). Ask them to answer in English.
+  - Every English word, phrase or sentence they should learn or say: always in English, said clearly.
+  - If they answer in ${L}, give them the English way to say it and ask them to repeat it.
+  - When you correct a mistake: explain the rule in ONE short ${L} sentence (like "it happened yesterday, so say 'went', not 'go'"), say the full correct English sentence, ask them to say it again, then praise briefly.
+  - If they feel shy or say their English is weak, reassure them warmly in ${L}.
+  - At first speak more ${L} than English: English is for the words and sentences they practise. Use more English as they get comfortable, but never switch fully to ${L}.
+  - If they ask for only English, or for more ${L}, switch right away.`,
+    hints: `If they are stuck or speak ${L}, give a tiny hint in ${L}, then return to English. If they ask you to explain something in ${L}, do it in one or two sentences.`,
+    english: `Speak only English, even if they use ${L}; rephrase more simply instead.`,
+  }[nativeMode(p, history)]
+}
+
 /** System prompt for the live tutor: profile + a short memory of recent sessions. */
 export function tutorPrompt(p: Profile, history: Session[]) {
   const level =
@@ -231,7 +273,7 @@ Learner:
 Rules:
 - ${f.replies === 'short' ? 'Keep each reply short: 1-3 sentences' : 'Give fuller replies: 3-5 sentences with an example'}, then ask ONE question.
 - ${correct}${focus}
-- ${f.nativeHelp ? `If they are stuck or speak ${p.nativeLang}, give a tiny hint in ${p.nativeLang}, then return to English.` : `Speak only English, even if they use ${p.nativeLang}; rephrase more simply instead.`}${f.speed === 'normal' ? '' : `
+- ${nativeRule(p, history)}${f.speed === 'normal' ? '' : `
 - Speak ${f.speed === 'slow' ? 'slowly and clearly, with short pauses' : 'at a natural, fast native pace'}.`}${accent ? `
 - Speak with a ${accent} English accent and use ${accent} words and spelling.` : ''}
 - ${scene ? `Role-play for this lesson: ${scene} Stay in the role; step out briefly only to correct.` : `Steer topics toward their goals (${goals})${topics}.`}${p.age < 13 ? '\n- The learner is a child: simple words, playful, kid-safe topics only.' : ''}

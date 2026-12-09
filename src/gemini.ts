@@ -112,7 +112,7 @@ export type SessionNotes = {
   band: number
 }
 
-export const notesPrompt = (transcript: string, nativeLang: string, exam: boolean) =>
+export const notesPrompt = (transcript: string, nativeLang: string, exam: boolean, teach = false) =>
   `Transcript of an English speaking lesson (Tutor = AI tutor, Learner = student):
 
 ${transcript}
@@ -123,7 +123,7 @@ Write notes for the tutor's memory and the learner's lesson report:
 - mistakes: the learner's real grammar/word mistakes with the corrected form (max 5; empty if none).
 - level: the learner's CEFR level judged from their own sentences (A1..C2).
 - scores: 0-100 each, judged only from the learner's own sentences: fluency (length and flow of answers), grammar (accuracy), vocabulary (range).
-- tip: one short, specific tip for next time.
+- tip: one short, specific tip for next time${teach ? `, written in simple ${nativeLang} (in ${nativeLang}'s own script) with any English examples kept in English` : ''}.
 - band: ${exam ? 'estimated IELTS speaking band 1-9 in steps of 0.5.' : '0 (not an exam).'}`
 
 // Same shape for both schema dialects (Gemini Type enum vs JSON Schema strings).

@@ -392,7 +392,7 @@ export default function App() {
     const base = { profileId: p.id, at: Date.now(), minutes, cost: costRef.current, scenario }
     try {
       const text = lines.map((l) => `${l.who === 'you' ? 'Learner' : 'Tutor'}: ${l.text}`).join('\n')
-      const prompt = notesPrompt(text, p.nativeLang, sc === 'IELTS speaking test')
+      const prompt = notesPrompt(text, p.nativeLang, sc === 'IELTS speaking test', store.nativeMode(p, sessions) === 'teacher')
       const pv = callProvider.current
       const n = pv === 'gemini' ? await summarizeCall(callKey.current, prompt) : await summarizeRt(pv, callKey.current, prompt)
       const s: store.Session = {

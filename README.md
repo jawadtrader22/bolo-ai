@@ -27,7 +27,8 @@ Have real voice calls with Aria, a 3D tutor who lip-syncs, blinks, listens when 
 - **Type instead of talk** — ⌨️ during a call, for noisy or quiet places
 - **Share your progress** — level, streak and words, to any app
 - **14 role-plays** — job interview, café, doctor, airport, visa interview, small talk…
-- **Tutor style** — speed, accent (US/UK/AU/IN), reply length, mood, native-language hints, subtitles
+- **Teaching mode** (switch on the home screen) — Auto, Teacher (explains in your language, you practise in English), Hints, or English only; Auto uses less of your language as your level grows
+- **Tutor style** — speed, accent (US/UK/AU/IN), reply length, mood, subtitles
 - **Choose your tutor's avatar** — realistic (default), a light CC0 one, or upload your own `.glb` (e.g. made from a selfie at [avaturn.me](https://avaturn.me)); it stays on the phone
 - **Goals, focus and interests** — pick several of each (job interview + travel, pronunciation + vocabulary, cricket + movies…); the tutor steers lessons to match
 - **Progress & rewards** — XP, levels and ranks, streaks, a weekly chart and 15 badges, all scored automatically from your lessons

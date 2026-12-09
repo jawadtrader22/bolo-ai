@@ -1,4 +1,4 @@
-import { SCENARIOS, courseNext, practiceQueue, prefsOf, progress, type Prefs, type Profile, type Session } from './store'
+import { NATIVE_MODES, SCENARIOS, courseNext, nativeMode, practiceQueue, prefsOf, progress, type Prefs, type Profile, type Session } from './store'
 
 type Props = {
   profile: Profile
@@ -18,6 +18,13 @@ export default function Home({ profile, sessions, saving, onPrefs, onPractice, s
   const last = sessions[0]
   const course = courseNext(profile, sessions)
   const due = practiceQueue(profile.id, sessions).length
+  const mode = nativeMode(profile, sessions)
+  const L = profile.nativeLang
+  const modeInfo = {
+    teacher: `Aria explains in ${L}, you practise in English`,
+    hints: `English, with a quick ${L} hint when you're stuck`,
+    english: 'Aria speaks only English',
+  }[mode]
   const roleplays = Object.keys(SCENARIOS).filter((k) => k !== 'Free talk' && k !== 'IELTS speaking test')
 
   return (
@@ -45,6 +52,21 @@ export default function Home({ profile, sessions, saving, onPrefs, onPractice, s
       </div>
 
       {setup}
+
+      <div className="space-y-1">
+        <div role="radiogroup" aria-label="Teaching mode" className="grid grid-cols-4 gap-1 rounded-xl bg-white/10 p-1">
+          {NATIVE_MODES.map(([v, icon, label]) => (
+            <button key={v} role="radio" aria-checked={prefs.native === v} onClick={() => onPrefs({ ...prefs, native: v })}
+              className={`rounded-lg py-1.5 text-xs ${prefs.native === v ? 'bg-emerald-600 font-semibold' : 'opacity-75'}`}>
+              {icon} {label}
+            </button>
+          ))}
+        </div>
+        <p className="text-[11px] opacity-70">
+          {prefs.native === 'auto' && `Auto → ${NATIVE_MODES.find(([v]) => v === mode)![2]} for your level · `}
+          {modeInfo}
+        </p>
+      </div>
 
       <label className="flex items-center gap-2">
         <span className="opacity-70">Lesson</span>
