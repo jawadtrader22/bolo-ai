@@ -100,6 +100,16 @@ export async function createAvatar(el: HTMLElement, url: string, onSpeaking: (on
       }
       head.streamAudio({ audio: pcm })
     },
+    /** Speak a pre-recorded clip (same lip-sync path as live speech). Resolves with its length in seconds. */
+    async say(url: string) {
+      const buf = await head.audioCtx.decodeAudioData(await (await fetch(url)).arrayBuffer())
+      const f = buf.getChannelData(0)
+      const pcm = new Int16Array(f.length)
+      for (let i = 0; i < f.length; i++) pcm[i] = Math.max(-1, Math.min(1, f[i])) * 0x7fff
+      await this.play(pcm.buffer, buf.sampleRate)
+      this.endTurn()
+      return buf.duration
+    },
     /** Model turn finished: let queued audio drain. */
     endTurn() {
       if (rate) head.streamNotifyEnd()

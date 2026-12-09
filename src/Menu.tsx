@@ -18,6 +18,7 @@ type Props = {
   onDelete(): void
   onRestore(): void
   remindCtx(): Parameters<typeof setRemind>[1]
+  start?: Section // open straight at a section
 }
 
 const STYLE: [keyof Prefs, string, [string, string][]][] = [
@@ -45,7 +46,7 @@ const sel = 'w-full rounded-lg bg-slate-900 px-2 py-2'
 
 /** The ⋮ menu: everything that isn't "talk now" lives here. Full screen, one section at a time. */
 export default function Menu(props: Props) {
-  const [sec, setSec] = useState<Section | null>(null)
+  const [sec, setSec] = useState<Section | null>(props.start ?? null)
   useBack(true, props.onClose) // phone back: section → menu list → closed
   useBack(!!sec, () => setSec(null))
   const meta = SECTIONS.find((s) => s[0] === sec)
@@ -261,6 +262,7 @@ function Style({ profile, onPrefs }: Props) {
           ['nativeHelp', `Hints in ${profile.nativeLang} when I'm stuck`],
           ['subtitles', 'Show subtitles during the call'],
           ['motion', 'Motion effects (room moves gently when you tilt)'],
+          ['greet', 'Aria says hello when I open the app'],
         ] as const).map(([k, label]) => (
           <label key={k} className="flex items-center gap-2">
             <input type="checkbox" checked={prefs[k]} onChange={(e) => set(k, e.target.checked)} />

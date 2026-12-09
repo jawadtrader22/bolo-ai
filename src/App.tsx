@@ -10,6 +10,8 @@ import Menu from './Menu'
 import Practice from './Practice'
 import Report from './Report'
 import { reschedule, setRemind } from './native'
+import { AutoUpdate } from './Update'
+import { greetingId, lineText, type LineId } from './voice'
 import { exitApp, setRootBack, useBack } from './back'
 import * as store from './store'
 
@@ -94,6 +96,11 @@ export default function App() {
   const [report, setReport] = useState<store.Session | null>(null)
   const [typing, setTyping] = useState(false) // type instead of talk (noisy or quiet places)
   const [msg, setMsg] = useState('')
+  const [keyPopup, setKeyPopup] = useState(false)
+  const [keyBad, setKeyBad] = useState(false) // saved key was rejected by the provider
+  const [menuStart, setMenuStart] = useState<'ai' | undefined>()
+  const [caption, setCaption] = useState('') // what Aria is saying in a pre-recorded line
+  const greeted = useRef(false)
   const [total, setTotal] = useState(store.getTotalCost)
   const [showCost, setShowCost] = useState(() => ({ session: ls('bolo.costSession') !== 'off', total: ls('bolo.costTotal') !== 'off' }))
   const toggleCost = (k: 'session' | 'total') =>
@@ -179,10 +186,16 @@ export default function App() {
     ;(provider === 'gemini' ? listLiveModels(apiKey).then((ms) => [ms, defaultLiveModel(ms)] as const) : listRtModels(provider, apiKey).then((ms) => [ms, ms[0]] as const))
       .then(([ms, def]) => {
         if (stale) return
+        setKeyBad(false)
         setModels(ms)
         setModel((m) => (ms.includes(m) ? m : def))
       })
-      .catch((e) => !stale && setError('Key check failed: ' + e.message))
+      .catch((e) => {
+        if (stale) return
+        if (e instanceof TypeError) return setError('No internet connection') // fetch failed: not the key's fault
+        console.warn('key check failed', e.message) // the key popup explains it
+        setKeyBad(true)
+      })
     return () => void (stale = true)
   }, [provider, apiKey])
 
@@ -196,6 +209,46 @@ export default function App() {
       lock?.release()
     }
   }, [status])
+
+  // Pre-recorded lines (welcome, setup questions): played through the avatar with lip-sync, no API call.
+  function talk(id: LineId) {
+    const a = avatar.current
+    if (!a) return
+    a.interrupt()
+    const text = lineText(id)
+    setCaption(text)
+    a.say(`./voice/${id}.ogg`)
+      .then((sec) => setTimeout(() => setCaption((c) => (c === text ? '' : c)), sec * 1000 + 500))
+      .catch(() => setCaption(''))
+  }
+  const hasKey = !!(savedKeys.gemini || savedKeys.openai || savedKeys.grok)
+  // When the home screen is ready: no key / rejected key → key popup (once), else hello once per app start.
+  // The key check may finish before or after the avatar loads, so this re-runs on both.
+  const keyAsked = useRef(false)
+  useEffect(() => {
+    if (status !== 'idle' || !profile || adding) return
+    if ((!hasKey || keyBad) && !keyAsked.current) {
+      keyAsked.current = greeted.current = true
+      setKeyPopup(true)
+      if (keyBad) setDrafts((d) => ({ ...d, gemini: '' })) // empty box for the new key
+      talk(keyBad ? 'keyBad' : 'key')
+    } else if (!greeted.current) {
+      greeted.current = true
+      if (store.prefsOf(profile).greet) talk(greetingId(sessions[0]?.at))
+    }
+  }, [status, profile?.id, adding, keyBad])
+  useBack(keyPopup, () => setKeyPopup(false))
+
+  function saveFirstKey() {
+    const k = drafts.gemini
+    saveKey('gemini', k)
+    pickProvider('gemini', k)
+    setKeyBad(false)
+    keyAsked.current = false // ask again if this key fails too
+    setKeyPopup(false)
+    setError('')
+    talk('keyOk')
+  }
 
   // Re-plan the next 7 daily reminders (skips today once the learner has practised).
   const remindCtx = () => {
@@ -260,6 +313,8 @@ export default function App() {
     costRef.current = 0
     transcript.current = []
     setTyping(false)
+    avatar.current?.interrupt() // stop a welcome line still playing
+    setCaption('')
     setStatus('connecting')
     localStorage.setItem(`model.${provider}`, model)
     localStorage.setItem(`voice.${provider}`, voice)
@@ -455,7 +510,7 @@ export default function App() {
       )}
 
       {(!profile || adding) && status !== 'loading' && (
-        <Onboarding onDone={addProfile} onCancel={profile ? () => setAdding(false) : undefined} onRestore={restored} />
+        <Onboarding onDone={addProfile} onCancel={profile ? () => setAdding(false) : undefined} onRestore={restored} onStep={(i) => talk(`onb${i}` as LineId)} />
       )}
 
       {status === 'idle' && profile && !adding && (
@@ -467,38 +522,15 @@ export default function App() {
             onPrefs={updatePrefs}
             onPractice={() => setPractice(true)}
             setup={
-              !savedKeys.gemini && !savedKeys.openai && !savedKeys.grok && (
-                <div className="space-y-2 rounded-xl bg-amber-500/15 p-3 ring-1 ring-amber-400/30">
-                  <b>One-time setup: free Gemini key (2 min)</b>
-                  <ol className="list-decimal space-y-0.5 pl-4 text-xs opacity-90">
-                    <li>
-                      Open{' '}
-                      <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener" className="font-semibold text-amber-200 underline">
-                        Google AI Studio ↗
-                      </a>{' '}
-                      and sign in with Google.
-                    </li>
-                    <li>Tap <b>Create API key</b> and copy it.</li>
-                    <li>Paste it below and tap Save. It stays on this phone only.</li>
-                  </ol>
-                  <div className="flex gap-2">
-                    <input
-                      type="password"
-                      value={drafts.gemini}
-                      onChange={(e) => setDrafts((d) => ({ ...d, gemini: e.target.value.trim() }))}
-                      placeholder="Paste your Gemini key"
-                      className="min-w-0 flex-1 rounded bg-slate-900 px-2 py-1.5"
-                    />
-                    <button
-                      onClick={() => (saveKey('gemini', drafts.gemini), pickProvider('gemini', drafts.gemini))}
-                      disabled={!drafts.gemini}
-                      className="rounded bg-emerald-600 px-3 font-semibold disabled:opacity-40"
-                    >
-                      Save
-                    </button>
-                  </div>
-                  <p className="text-[11px] opacity-60">Have an OpenAI or Grok key instead? ⋮ menu → AI &amp; API keys.</p>
-                </div>
+              (!hasKey || keyBad) && (
+                <button onClick={() => setKeyPopup(true)} className="flex w-full items-center gap-3 rounded-xl bg-amber-500/20 p-3 text-left ring-1 ring-amber-400/40">
+                  <span className="text-xl">🔑</span>
+                  <span className="flex-1">
+                    <b className="block">{keyBad ? 'Your API key is not working' : 'Add your free API key to start'}</b>
+                    <span className="text-xs opacity-70">Takes 2 minutes · tap to see how</span>
+                  </span>
+                  <span>›</span>
+                </button>
               )
             }
           />
@@ -514,10 +546,11 @@ export default function App() {
 
       {menuOpen && profile && !adding && status === 'idle' && (
         <Menu
+          start={menuStart}
           profile={profile}
           profiles={profiles}
           sessions={sessions}
-          onClose={() => setMenuOpen(false)}
+          onClose={() => (setMenuOpen(false), setMenuStart(undefined))}
           onPrefs={updatePrefs}
           onSwitch={switchProfile}
           onNew={() => (setMenuOpen(false), setAdding(true))}
@@ -623,6 +656,56 @@ export default function App() {
           }
         />
       )}
+
+      {caption && status === 'idle' && !menuOpen && (
+        <p className="pointer-events-none absolute inset-x-8 top-[max(4rem,calc(env(safe-area-inset-top)+3.5rem))] z-20 mx-auto max-w-sm rounded-2xl bg-white/95 px-4 py-2 text-center text-sm text-slate-900 shadow-lg animate-[fade_.3s_ease-out]">
+          {caption}
+        </p>
+      )}
+
+      {keyPopup && profile && !adding && status === 'idle' && (
+        <div role="dialog" aria-modal="true" className="fixed inset-0 z-40 flex items-end bg-black/50 sm:items-center sm:justify-center">
+          <div className="w-full space-y-3 rounded-t-3xl bg-slate-900 p-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] text-sm shadow-2xl ring-1 ring-white/10 sm:max-w-md sm:rounded-3xl">
+            <p className="text-lg font-semibold">{keyBad ? 'Your API key is not working' : 'Connect Aria (one time, 2 min)'}</p>
+            <p className="text-xs opacity-70">
+              {keyBad
+                ? 'The saved key was rejected. It may be wrong, deleted or out of quota. Paste a new one:'
+                : 'Aria needs an AI key to talk. A Gemini key is free and needs no card.'}
+            </p>
+            <ol className="list-decimal space-y-1 pl-5">
+              <li>
+                Open{' '}
+                <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener" className="font-semibold text-emerald-400 underline">
+                  Google AI Studio ↗
+                </a>{' '}
+                and sign in with Google.
+              </li>
+              <li>Tap <b>Create API key</b> and copy it.</li>
+              <li>Paste it here and tap Save. It stays on this phone only.</li>
+            </ol>
+            <div className="flex gap-2">
+              <input
+                type="password"
+                value={drafts.gemini}
+                onChange={(e) => setDrafts((d) => ({ ...d, gemini: e.target.value.trim() }))}
+                placeholder="Paste your Gemini key"
+                className="min-w-0 flex-1 rounded-lg bg-slate-950 px-3 py-2.5"
+              />
+              <button onClick={saveFirstKey} disabled={!drafts.gemini} className="rounded-lg bg-emerald-600 px-4 font-semibold disabled:opacity-40">
+                Save
+              </button>
+            </div>
+            <div className="flex items-center justify-between pt-1 text-xs">
+              <button onClick={() => (setKeyPopup(false), setMenuStart('ai'), setMenuOpen(true))} className="underline opacity-70">
+                I have an OpenAI or Grok key
+              </button>
+              <button onClick={() => setKeyPopup(false)} className="rounded-full bg-white/10 px-4 py-2">Later</button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {profile && !adding && !keyPopup && status === 'idle' && <AutoUpdate />}
 
       {practice && profile && status === 'idle' && (
         <Practice profile={profile} sessions={sessions} geminiKey={savedKeys.gemini} onClose={() => (setPractice(false), setSessionsVer((v) => v + 1))} />

@@ -14,10 +14,11 @@ Have real voice calls with Aria, a 3D tutor who lip-syncs, blinks, listens when 
 
 ## Features
 
+- **Aria greets you** — a different hello each time you open the app (morning, evening, "missed you"…) and she asks the setup questions out loud; these lines are pre-recorded, so they cost nothing
 - **Talking 3D tutor** — real-time lip-sync, natural blinking, eye contact and idle motion
 - **Voice calls with barge-in** — interrupt any time; mic mute; idle calls auto-end
 - **Corrections your way** — gentle, every mistake, or a list at the end
-- **Memory** — each lesson is summarised (mistakes, new words, level) and revisited next time
+- **Memory** — each lesson is summarised (mistakes, new words, level) and revisited next time; now and then Aria offers to continue your last conversation
 - **Guided course** — 30 short lessons from A1 to C1, picked in order automatically (or choose free talk / a role-play)
 - **IELTS speaking mock test** — full Part 1-2-3 test with an estimated band score
 - **Lesson report card** — after every lesson: fluency, grammar and vocabulary scores, one tip, your mistakes and new words with meanings in your language
@@ -31,9 +32,11 @@ Have real voice calls with Aria, a 3D tutor who lip-syncs, blinks, listens when 
 - **Goals, focus and interests** — pick several of each (job interview + travel, pronunciation + vocabulary, cricket + movies…); the tutor steers lessons to match
 - **Progress & rewards** — XP, levels and ranks, streaks, a weekly chart and 15 badges, all scored automatically from your lessons
 - **One key per provider** — save Gemini, OpenAI and Grok keys side by side and switch any time
-- **In-app updates** — ⋮ menu → Updates & about → Check for updates; a new version downloads straight from GitHub Releases
+- **Automatic update check** — when a new version is out, a popup offers Download or Ignore (also ⋮ menu → Updates & about); downloads straight from GitHub Releases
+- **Easy key setup** — no key yet, or a key that stopped working? A popup walks you through getting a free Gemini key
 - **Profiles** — one per learner, CEFR "Test me" placement, kid-safe mode under 13, streaks
 - **Screen stays on during lessons** — like a video call, it won't dim mid-conversation
+- **Media volume** — the phone's volume buttons control Aria's voice as media, not call volume
 - **Live cost meter** — this call's cost and your all-time total, each can be turned on or off
 - **Backup & restore** — learners and lessons as one text backup (API keys never included)
 - **Offline-first data** — everything except the call itself works without internet

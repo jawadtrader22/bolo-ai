@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { useBack } from './back'
 
@@ -19,15 +19,39 @@ export function newer(a: string, b: string) {
   return false
 }
 
+const latest = async (): Promise<Release> => {
+  const r = await fetch(`https://api.github.com/repos/${REPO}/releases/latest`, { headers: { Accept: 'application/vnd.github+json' } })
+  if (!r.ok) throw new Error(`GitHub answered ${r.status}`)
+  return r.json()
+}
+
+/** Quiet check on app start: a popup only when a newer version exists and the learner hasn't ignored it. */
+export function AutoUpdate() {
+  const [rel, setRel] = useState<Release | null>(null)
+  useEffect(() => {
+    const t = setTimeout(
+      () =>
+        latest()
+          .then((r) => newer(r.tag_name, __APP_VERSION__) && localStorage.getItem('bolo.skipVersion') !== r.tag_name && setRel(r))
+          .catch(() => {}), // offline / rate limited: stay silent
+      4000, // let the app (and Aria's hello) start first
+    )
+    return () => clearTimeout(t)
+  }, [])
+  const close = () => setRel(null)
+  useBack(!!rel, close)
+  if (!rel) return null
+  const ignore = () => (localStorage.setItem('bolo.skipVersion', rel.tag_name), close())
+  return createPortal(<Popup s={{ kind: 'update', rel }} onClose={close} onRetry={close} onIgnore={ignore} />, document.body)
+}
+
 export default function UpdateCheck() {
   const [s, setS] = useState<State>({ kind: 'idle' })
 
   async function check() {
     setS({ kind: 'checking' })
     try {
-      const r = await fetch(`https://api.github.com/repos/${REPO}/releases/latest`, { headers: { Accept: 'application/vnd.github+json' } })
-      if (!r.ok) throw new Error(`GitHub answered ${r.status}`)
-      const rel: Release = await r.json()
+      const rel = await latest()
       setS(newer(rel.tag_name, __APP_VERSION__) ? { kind: 'update', rel } : { kind: 'latest' })
     } catch (e) {
       setS({ kind: 'error', msg: navigator.onLine ? (e as Error).message : 'No internet connection' })
@@ -46,7 +70,7 @@ export default function UpdateCheck() {
   )
 }
 
-function Popup({ s, onClose, onRetry }: { s: State; onClose(): void; onRetry(): void }) {
+function Popup({ s, onClose, onRetry, onIgnore }: { s: State; onClose(): void; onRetry(): void; onIgnore?: () => void }) {
   const apk = s.kind === 'update' ? s.rel.assets.find((a) => a.name.endsWith('.apk')) : undefined
   const notes =
     s.kind === 'update'
@@ -125,8 +149,8 @@ function Popup({ s, onClose, onRetry }: { s: State; onClose(): void; onRetry(): 
             {s.kind === 'error' && (
               <button onClick={onRetry} className={`w-full rounded-full bg-gradient-to-r ${tone} py-3 font-semibold text-white`}>Try again</button>
             )}
-            <button onClick={onClose} className="w-full rounded-full bg-white/10 py-3 text-sm">
-              {s.kind === 'update' ? 'Later' : 'OK'}
+            <button onClick={onIgnore ?? onClose} className="w-full rounded-full bg-white/10 py-3 text-sm">
+              {onIgnore ? 'Ignore this version' : s.kind === 'update' ? 'Later' : 'OK'}
             </button>
           </div>
         </div>

@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useBack } from './back'
 import { FOCUS, GOALS, INTERESTS, LEVELS, importBackup, toggle, type Level, type Profile } from './store'
 
@@ -40,8 +40,10 @@ export function Chips({ all, picked, onToggle, small }: { all: string[]; picked:
 }
 
 /** One question per screen. Returns a new profile; nothing leaves the device. */
-export default function Onboarding({ onDone, onCancel, onRestore }: { onDone(p: Profile): void; onCancel?: () => void; onRestore?: () => void }) {
+type Props = { onDone(p: Profile): void; onCancel?: () => void; onRestore?: () => void; onStep?: (i: number) => void }
+export default function Onboarding({ onDone, onCancel, onRestore, onStep }: Props) {
   const [step, setStep] = useState(0)
+  useEffect(() => onStep?.(step), [step]) // Aria asks each question out loud
   useBack(step > 0, () => setStep((n) => n - 1)) // phone back = previous question
   const [p, setP] = useState({ name: '', age: '', nativeLang: '', level: '' as Level | '', dailyMin: 10 })
   const [goals, setGoals] = useState<string[]>([])
@@ -135,7 +137,7 @@ export default function Onboarding({ onDone, onCancel, onRestore }: { onDone(p: 
   }
 
   return (
-    <div className="absolute inset-0 z-10 flex flex-col justify-end bg-black/50 p-4 pb-[max(1rem,env(safe-area-inset-bottom))] backdrop-blur-sm">
+    <div className="absolute inset-0 z-10 flex flex-col justify-end bg-gradient-to-t from-black/85 via-black/40 to-transparent p-4 pb-[max(1rem,env(safe-area-inset-bottom))]">
       <form onSubmit={(e) => (e.preventDefault(), next())} className="space-y-5 rounded-2xl bg-slate-900/90 p-5">
         <div className="flex items-center justify-between text-xs opacity-70">
           <span>Bolo AI · step {step + 1} of {steps.length}</span>

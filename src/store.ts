@@ -26,6 +26,7 @@ export type Prefs = {
   nativeHelp: boolean
   subtitles: boolean
   motion: boolean
+  greet: boolean // Aria says a pre-recorded hello when the app opens
   scenario: string
   // multi-select: picked in onboarding, editable in Tutor style
   goals: string[]
@@ -35,6 +36,7 @@ export type Prefs = {
 export const DEFAULT_PREFS: Prefs = {
   speed: 'normal', accent: 'any', correction: 'gentle', replies: 'short', personality: 'friendly', nativeHelp: true, subtitles: true,
   motion: !matchMedia('(prefers-reduced-motion: reduce)').matches, // OS default; the learner's toggle wins
+  greet: true,
   scenario: 'Course', // guided lesson path; learners can pick free talk or a role-play instead
   goals: [], focus: [], interests: [],
 }
@@ -242,8 +244,14 @@ export function openingCue(p: Profile, history: Session[]) {
   const scene = prefsOf(p).scenario
   if (scene === 'Course') return `(${p.name} is starting the course lesson "${courseNext(p, history).title}". Greet them by name and start the lesson.)`
   if (SCENARIOS[scene]) return `(${p.name} chose the role-play "${scene}". Greet them by name in one sentence, then start the role-play.)`
+  const last = history[0]
+  const days = last ? Math.floor((Date.now() - last.at) / 864e5) : 0
+  const when = days === 0 ? 'earlier today' : days === 1 ? 'yesterday' : `${days} days ago`
+  // Now and then (not every time, so it feels natural) offer to continue the last conversation.
+  if (last?.summary && days <= 7 && Math.random() < 0.35)
+    return `(${p.name} is back. Your last talk was ${when}: "${last.summary}" Greet them by name, then ask in one short sentence if they want to continue that conversation or talk about something new.)`
   return history.length
-    ? `(${p.name} is back for another session. Greet them by name and mention one thing from last time in a few words.)`
+    ? `(${p.name} is back for another session; the last one was ${when}. Greet them by name and mention one thing from last time in a few words.)`
     : `(${p.name} just joined for the first time. Greet them by name, say you are Aria, their English partner, and ask one easy question.)`
 }
 
