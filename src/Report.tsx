@@ -11,7 +11,7 @@ export default function Report({ s, name, onClose, onPractice, onRemind }: Props
   const [askRemind, setAskRemind] = useState(() => !getRemind() && !localStorage.getItem('bolo.remindAsked'))
   const noRemind = () => (localStorage.setItem('bolo.remindAsked', '1'), setAskRemind(false))
   const scores = s.scores && Object.entries(s.scores)
-  const title = s.scenario?.startsWith('Course: ') ? s.scenario.slice(8) : s.scenario
+  const title = s.scenario?.startsWith('Course: ') ? [...(s.done ?? []), s.scenario.slice(8)].join(' → ') : s.scenario
 
   return (
     <div role="dialog" aria-modal="true" className="fixed inset-0 z-40 flex items-end bg-black/60 backdrop-blur-sm sm:items-center sm:justify-center">

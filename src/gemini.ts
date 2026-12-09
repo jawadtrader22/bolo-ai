@@ -49,7 +49,15 @@ export type CallEvents = {
   onCost(usd: number): void // cost of this turn
   onError(msg: string): void
   onClose(reason: string): void
+  onTool?(name: string): Record<string, unknown> // the model called a tool; return its result
 }
+
+// Course calls: lets the tutor move to the next lesson without the learner hanging up.
+export const NEXT_LESSON = {
+  name: 'next_lesson',
+  description: 'Move on to the next course lesson in this same call. Call it as soon as the learner agrees to go on. Returns the new lesson plan to start right away.',
+}
+export const toolResult = (ev: CallEvents, name: string) => ev.onTool?.(name) ?? { error: `unknown tool ${name}` }
 
 const toB64 = (buf: ArrayBuffer) => btoa(String.fromCharCode(...new Uint8Array(buf)))
 const fromB64 = (s: string) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0)).buffer
@@ -57,7 +65,7 @@ const fromB64 = (s: string) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0)).
 export const GEMINI_VOICES = ['Aoede', 'Kore', 'Leda', 'Zephyr', 'Puck', 'Charon']
 export const GEMINI_RATE = 16000 // mic PCM rate Gemini expects
 
-export async function connectGemini(opt: { apiKey: string; model: string; voice: string; system: string }, ev: CallEvents) {
+export async function connectGemini(opt: { apiKey: string; model: string; voice: string; system: string; lessonTool?: boolean }, ev: CallEvents) {
   // SDK 3.8 defaults Live to v1, which the server rejects; v1beta works.
   const ai = new GoogleGenAI({ apiKey: opt.apiKey, httpOptions: { apiVersion: 'v1beta' } })
   const session = await ai.live.connect({
@@ -70,6 +78,7 @@ export async function connectGemini(opt: { apiKey: string; model: string; voice:
       // Every turn re-bills the whole context; cap it so long calls don't get pricier each turn.
       contextWindowCompression: { triggerTokens: '16000', slidingWindow: { targetTokens: '8000' } },
       speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: opt.voice } } },
+      ...(opt.lessonTool && { tools: [{ functionDeclarations: [NEXT_LESSON] }] }),
     },
     callbacks: {
       onmessage(m: LiveServerMessage) {
@@ -85,6 +94,8 @@ export async function connectGemini(opt: { apiKey: string; model: string; voice:
         if (c?.outputTranscription?.text) ev.onModelText(c.outputTranscription.text)
         if (c?.turnComplete) ev.onTurnComplete()
         if (m.usageMetadata) ev.onCost(usageCost(m.usageMetadata))
+        if (m.toolCall?.functionCalls?.length)
+          session.sendToolResponse({ functionResponses: m.toolCall.functionCalls.map((f) => ({ id: f.id, name: f.name, response: toolResult(ev, f.name ?? '') })) })
       },
       onerror: (e: ErrorEvent) => ev.onClose(e.message || 'error'),
       onclose: (e: CloseEvent) => ev.onClose(e.reason || 'closed'),

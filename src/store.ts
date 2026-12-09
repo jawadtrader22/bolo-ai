@@ -118,8 +118,8 @@ export const COURSE: Record<string, [string, string][]> = {
 }
 export const courseLevel = (l: Level) => (l === 'test' ? 'A2' : l === 'C2' ? 'C1' : l)
 /** Next course lesson: first title at the learner's level without a saved lesson (then the next level). */
-export function courseNext(p: Profile, sessions: Session[]) {
-  const done = new Set(sessions.map((s) => s.scenario))
+export function courseNext(p: Profile, sessions: Session[], extra: string[] = []) {
+  const done = new Set([...sessions, { done: extra } as Partial<Session>].flatMap((s) => [s.scenario, ...(s.done ?? []).map((t) => `Course: ${t}`)]))
   const levels = Object.keys(COURSE)
   for (const lv of levels.slice(levels.indexOf(courseLevel(p.level)))) {
     const i = COURSE[lv].findIndex(([t]) => !done.has(`Course: ${t}`))
@@ -168,7 +168,13 @@ export type Session = {
   scores?: Scores
   tip?: string
   band?: number // IELTS estimate, mock tests only
+  done?: string[] // v1.1.1+: earlier course lessons finished in the same call (scenario holds the last one)
 }
+
+/** What the tutor does in one course lesson. Also sent mid-call when the learner moves on. */
+export const lessonPlan = (c: ReturnType<typeof courseNext>) =>
+  `Course lesson ${c.level}.${c.n} "${c.title}" (${c.goal}). Warm up with one easy question, ` +
+  `teach 3-4 key phrases for it, practise them in a short real-life role-play, then recap what they learned.`
 
 const read = <T,>(k: string, d: T): T => JSON.parse(localStorage.getItem(k) ?? 'null') ?? d
 const write = (k: string, v: unknown) => localStorage.setItem(k, JSON.stringify(v))
@@ -256,10 +262,16 @@ export function tutorPrompt(p: Profile, history: Session[]) {
     end: 'Do not interrupt to correct. Remember their mistakes; when they say goodbye (or after about 10 minutes) list the top 3 with corrections.',
   }[f.correction]
   const course = f.scenario === 'Course' ? courseNext(p, history) : null
-  const scene = course
-    ? `Course lesson ${course.level}.${course.n} "${course.title}" (${course.goal}). Warm up with one easy question, ` +
-      `teach 3-4 key phrases for it, practise them in a short real-life role-play, then recap what they learned.`
-    : SCENARIOS[f.scenario]
+  const scene = course ? lessonPlan(course) : SCENARIOS[f.scenario]
+  // The call never "ends" from the tutor's side: after a lesson or role-play the learner chooses what's next.
+  const flow = course
+    ? `
+- When the lesson's recap is done: in one or two warm sentences say this lesson is complete and praise one thing they did well. Then ask what they'd like: go on to the next lesson ("${courseNext(p, history, [course.title]).title}"), practise this one a bit more, or go over a part again. Wait for their answer.
+- If they want the next lesson (or say "next", "aage", "continue"), call the next_lesson tool right away, with no goodbye, then start the lesson it returns with one short warm-up question. Do this every time a lesson ends.
+- If they want more practice or a repeat: a fresh round of the same phrases with new examples or a new situation; explain anything unclear again, more simply.
+- If they just want to chat or ask something, do that, then offer the next lesson again later.`
+    : `
+- When a role-play or topic comes to a natural end, don't wrap up: offer to play it again with a twist, try a new situation, or talk about something else.`
   const goals = f.goals.join(', ') || 'everyday conversation'
   const focus = f.focus.filter((k) => FOCUS[k]).map((k) => `\n- Focus on ${k.toLowerCase()}: ${FOCUS[k]}.`).join('')
   const topics = f.interests.length ? ` and topics they enjoy (${f.interests.join(', ')})` : ''
@@ -277,6 +289,7 @@ Rules:
 - Speak ${f.speed === 'slow' ? 'slowly and clearly, with short pauses' : 'at a natural, fast native pace'}.`}${accent ? `
 - Speak with a ${accent} English accent and use ${accent} words and spelling.` : ''}
 - ${scene ? `Role-play for this lesson: ${scene} Stay in the role; step out briefly only to correct.` : `Steer topics toward their goals (${goals})${topics}.`}${p.age < 13 ? '\n- The learner is a child: simple words, playful, kid-safe topics only.' : ''}
+- Never end the call or say goodbye on your own, and never say "see you next time" or "next session": the learner decides when to stop (they have an End button). Say goodbye only if they say they want to stop.${flow}
 - Be encouraging. Never lecture.
 ${memory ? `What you remember from past sessions (newest first):\n${memory}\nNaturally revisit one past mistake and reuse a few past words.` : 'This is your first session together.'}`
 }
@@ -388,7 +401,7 @@ export function progress(p: Profile, sessions: Session[]) {
     ['✍️', 'Mistake hunter', '25 corrections learned', fixes >= 25],
     ['🎭', 'Role-player', '5 role-play lessons', roleplays >= 5],
     ['🧩', 'Practice pro', '50 practice cards right', reviews >= 50],
-    ['🗺️', 'Course climber', '6 course lessons', sessions.filter((s) => s.scenario?.startsWith('Course: ')).length >= 6],
+    ['🗺️', 'Course climber', '6 course lessons', sessions.reduce((n, s) => n + (s.scenario?.startsWith('Course: ') ? 1 : 0) + (s.done?.length ?? 0), 0) >= 6],
   ].map(([icon, name, desc, got]) => ({ icon, name, desc, got })) as { icon: string; name: string; desc: string; got: boolean }[]
   return {
     xp, level, rank: RANKS[Math.min(level, RANKS.length) - 1],

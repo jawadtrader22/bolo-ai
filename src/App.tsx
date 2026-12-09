@@ -100,6 +100,8 @@ export default function App() {
   const [keyBad, setKeyBad] = useState(false) // saved key was rejected by the provider
   const [menuStart, setMenuStart] = useState<'ai' | undefined>()
   const [caption, setCaption] = useState('') // what Aria is saying in a pre-recorded line
+  const [lesson, setLesson] = useState('') // course lesson running in the call
+  const lessonsDone = useRef<string[]>([]) // course lessons finished earlier in this call
   const greeted = useRef(false)
   const [total, setTotal] = useState(store.getTotalCost)
   const [showCost, setShowCost] = useState(() => ({ session: ls('bolo.costSession') !== 'off', total: ls('bolo.costTotal') !== 'off' }))
@@ -321,6 +323,14 @@ export default function App() {
     callProvider.current = provider
     callKey.current = apiKey
     const system = store.tutorPrompt(profile, sessions)
+    const course = store.prefsOf(profile).scenario === 'Course'
+    lessonsDone.current = []
+    const showLesson = () => {
+      const c = store.courseNext(profile, sessions, lessonsDone.current)
+      setLesson(course ? `📘 ${c.level}.${c.n} ${c.title}` : '')
+      return c
+    }
+    showLesson()
     try {
       await avatar.current!.head.audioCtx.resume()
       const ev = {
@@ -340,11 +350,17 @@ export default function App() {
             if (call.current) setError('Call ended: ' + reason)
             stop()
           },
+          onTool: (name: string) => {
+            if (name !== 'next_lesson' || !course) return { error: 'not available' }
+            lessonsDone.current.push(store.courseNext(profile, sessions, lessonsDone.current).title)
+            const c = showLesson()
+            return { lesson: store.lessonPlan(c), how: 'Say in one line that the new lesson starts, ask ONE warm-up question, then wait for their answer. Teach it step by step over several turns.', after_it: store.courseNext(profile, sessions, [...lessonsDone.current, c.title]).title }
+          },
       }
       const c =
         provider === 'gemini'
-          ? await connectGemini({ apiKey, model, voice, system }, ev)
-          : await connectRealtime({ provider, apiKey, model, voice, system, speed: store.SPEED_RATE[store.prefsOf(profile).speed] }, ev)
+          ? await connectGemini({ apiKey, model, voice, system, lessonTool: course }, ev)
+          : await connectRealtime({ provider, apiKey, model, voice, system, speed: store.SPEED_RATE[store.prefsOf(profile).speed], lessonTool: course }, ev)
       call.current = c
       callStart.current = Date.now()
       lastSpeech.current = Date.now()
@@ -385,11 +401,12 @@ export default function App() {
     callStart.current = 0
     const lines = transcript.current
     transcript.current = []
-    if (lines.filter((l) => l.who === 'you').length < 2) return // nothing worth remembering
+    if (lines.filter((l) => l.who === 'you').length < 2 && !lessonsDone.current.length) return // nothing worth remembering
     setSaving(true)
     const sc = store.prefsOf(p).scenario
-    const scenario = sc === 'Course' ? `Course: ${store.courseNext(p, sessions).title}` : sc
-    const base = { profileId: p.id, at: Date.now(), minutes, cost: costRef.current, scenario }
+    const done = sc === 'Course' && lessonsDone.current.length ? [...lessonsDone.current] : undefined
+    const scenario = sc === 'Course' ? `Course: ${store.courseNext(p, sessions, done).title}` : sc
+    const base = { profileId: p.id, at: Date.now(), minutes, cost: costRef.current, scenario, done }
     try {
       const text = lines.map((l) => `${l.who === 'you' ? 'Learner' : 'Tutor'}: ${l.text}`).join('\n')
       const prompt = notesPrompt(text, p.nativeLang, sc === 'IELTS speaking test', store.nativeMode(p, sessions) === 'teacher')
@@ -655,6 +672,12 @@ export default function App() {
             </div>
           }
         />
+      )}
+
+      {lesson && status === 'live' && (
+        <p key={lesson} className="pointer-events-none absolute inset-x-0 top-[max(4rem,calc(env(safe-area-inset-top)+3.5rem))] z-20 mx-auto w-fit max-w-[80%] truncate rounded-full bg-black/60 px-3 py-1 text-xs backdrop-blur animate-[fade_.3s_ease-out]">
+          {lesson}
+        </p>
       )}
 
       {caption && status === 'idle' && !menuOpen && (

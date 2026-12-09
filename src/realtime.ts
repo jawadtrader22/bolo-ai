@@ -1,6 +1,6 @@
 // OpenAI Realtime + xAI Grok Voice: same event protocol over a browser WebSocket, BYOK.
 import { Capacitor, CapacitorHttp } from '@capacitor/core'
-import { notesSchema, type CallEvents, type SessionNotes } from './gemini'
+import { NEXT_LESSON, notesSchema, toolResult, type CallEvents, type SessionNotes } from './gemini'
 
 export type RtProvider = 'openai' | 'grok'
 
@@ -53,7 +53,7 @@ const fromB64 = (s: string) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0)).
 export const RT_RATE = 24000 // mic + speaker PCM rate for both providers
 
 export async function connectRealtime(
-  opt: { provider: RtProvider; apiKey: string; model: string; voice: string; system: string; speed: number },
+  opt: { provider: RtProvider; apiKey: string; model: string; voice: string; system: string; speed: number; lessonTool?: boolean },
   ev: CallEvents,
 ) {
   let ws: WebSocket
@@ -79,6 +79,8 @@ export async function connectRealtime(
   const pcm = { type: 'audio/pcm', rate: RT_RATE }
   const vad = { type: 'server_vad', silence_duration_ms: 600 }
   let billedAt = Date.now()
+  let toolAnswered = false // a tool result was added; ask for the spoken reply once the current response is done
+  const tools = opt.lessonTool ? { tools: [{ type: 'function', ...NEXT_LESSON, parameters: { type: 'object', properties: {} } }], tool_choice: 'auto' } : {}
 
   await new Promise<void>((ok, fail) => {
     ws.onopen = () => {
@@ -89,6 +91,7 @@ export async function connectRealtime(
             ? {
                 type: 'realtime',
                 instructions: opt.system,
+                ...tools,
                 output_modalities: ['audio'],
                 audio: {
                   input: { format: pcm, turn_detection: vad, transcription: { model: 'gpt-live-transcribe' } },
@@ -97,6 +100,7 @@ export async function connectRealtime(
               }
             : {
                 instructions: opt.system,
+                ...tools,
                 voice: opt.voice,
                 turn_detection: vad,
                 audio: { input: { format: pcm }, output: { format: pcm, speed: Math.max(0.7, opt.speed) } },
@@ -124,7 +128,12 @@ export async function connectRealtime(
       case 'input_audio_buffer.speech_started':
         ev.onInterrupted() // server already cancels the response; stop local playback too
         break
+      case 'response.function_call_arguments.done':
+        send({ type: 'conversation.item.create', item: { type: 'function_call_output', call_id: m.call_id, output: JSON.stringify(toolResult(ev, m.name)) } })
+        toolAnswered = true
+        break
       case 'response.done':
+        if (toolAnswered) (toolAnswered = false), send({ type: 'response.create' })
         ev.onTurnComplete()
         if (opt.provider === 'openai') ev.onCost(m.response?.usage ? openaiCost(opt.model, m.response.usage) : 0)
         else ev.onCost(((Date.now() - billedAt) / 60000) * GROK_PER_MIN), (billedAt = Date.now())

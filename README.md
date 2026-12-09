@@ -19,7 +19,7 @@ Have real voice calls with Aria, a 3D tutor who lip-syncs, blinks, listens when 
 - **Voice calls with barge-in** — interrupt any time; mic mute; idle calls auto-end
 - **Corrections your way** — gentle, every mistake, or a list at the end
 - **Memory** — each lesson is summarised (mistakes, new words, level) and revisited next time; now and then Aria offers to continue your last conversation
-- **Guided course** — 30 short lessons from A1 to C1, picked in order automatically (or choose free talk / a role-play)
+- **Guided course** — 30 short lessons from A1 to C1, picked in order automatically (or choose free talk / a role-play). When a lesson ends, Aria asks: next lesson, more practice, or a repeat — and moves on in the same call
 - **IELTS speaking mock test** — full Part 1-2-3 test with an estimated band score
 - **Lesson report card** — after every lesson: fluency, grammar and vocabulary scores, one tip, your mistakes and new words with meanings in your language
 - **Daily practice** — 3-minute spaced-review cards for your new words, plus "Say it right" for your own corrected sentences with a word-by-word pronunciation score (Gemini key)
