@@ -7,6 +7,9 @@ import { RT_RATE, RT_VOICES, connectRealtime, listRtModels, summarizeRt } from '
 import Onboarding from './Onboarding'
 import Home from './Home'
 import Menu from './Menu'
+import Practice from './Practice'
+import Report from './Report'
+import { reschedule, setRemind } from './native'
 import { exitApp, setRootBack, useBack } from './back'
 import * as store from './store'
 
@@ -87,6 +90,10 @@ export default function App() {
   const [cost, setCost] = useState(0)
   const [menuOpen, setMenuOpen] = useState(false)
   const [ask, setAsk] = useState<'exit' | 'end' | null>(null) // phone back with nothing open
+  const [practice, setPractice] = useState(false)
+  const [report, setReport] = useState<store.Session | null>(null)
+  const [typing, setTyping] = useState(false) // type instead of talk (noisy or quiet places)
+  const [msg, setMsg] = useState('')
   const [total, setTotal] = useState(store.getTotalCost)
   const [showCost, setShowCost] = useState(() => ({ session: ls('bolo.costSession') !== 'off', total: ls('bolo.costTotal') !== 'off' }))
   const toggleCost = (k: 'session' | 'total') =>
@@ -156,10 +163,10 @@ export default function App() {
     if (p === provider) (setApiKey(k), setModels([]))
   }
 
-  function pickProvider(p: Provider) {
+  function pickProvider(p: Provider, key = savedKeys[p]) {
     localStorage.setItem('bolo.provider', p)
     setProvider(p)
-    setApiKey(savedKeys[p])
+    setApiKey(key)
     setModel(ls(`model.${p}`))
     setVoice(ls(`voice.${p}`) || PROVIDERS[p].voices[0])
     setModels([])
@@ -189,6 +196,18 @@ export default function App() {
       lock?.release()
     }
   }, [status])
+
+  // Re-plan the next 7 daily reminders (skips today once the learner has practised).
+  const remindCtx = () => {
+    const today = new Date().toDateString()
+    return {
+      name: profile?.name ?? '',
+      streak: store.streak(sessions),
+      due: profile ? store.practiceQueue(profile.id, sessions).length : 0,
+      doneToday: sessions.some((s) => new Date(s.at).toDateString() === today),
+    }
+  }
+  useEffect(() => void (profile && reschedule(remindCtx())), [profile?.id, sessionsVer])
 
   // Move the camera so the face stays clear of the panel shown in each state.
   useEffect(() => {
@@ -240,6 +259,7 @@ export default function App() {
     setCost(0)
     costRef.current = 0
     transcript.current = []
+    setTyping(false)
     setStatus('connecting')
     localStorage.setItem(`model.${provider}`, model)
     localStorage.setItem(`voice.${provider}`, voice)
@@ -312,13 +332,20 @@ export default function App() {
     transcript.current = []
     if (lines.filter((l) => l.who === 'you').length < 2) return // nothing worth remembering
     setSaving(true)
-    const base = { profileId: p.id, at: Date.now(), minutes, cost: costRef.current, scenario: store.prefsOf(p).scenario }
+    const sc = store.prefsOf(p).scenario
+    const scenario = sc === 'Course' ? `Course: ${store.courseNext(p, sessions).title}` : sc
+    const base = { profileId: p.id, at: Date.now(), minutes, cost: costRef.current, scenario }
     try {
       const text = lines.map((l) => `${l.who === 'you' ? 'Learner' : 'Tutor'}: ${l.text}`).join('\n')
-      const prompt = notesPrompt(text)
+      const prompt = notesPrompt(text, p.nativeLang, sc === 'IELTS speaking test')
       const pv = callProvider.current
       const n = pv === 'gemini' ? await summarizeCall(callKey.current, prompt) : await summarizeRt(pv, callKey.current, prompt)
-      store.addSession({ ...base, summary: n.summary, newWords: n.newWords, mistakes: n.mistakes, level: n.level as store.Level })
+      const s: store.Session = {
+        ...base, summary: n.summary, newWords: n.words.map((w) => w.word), words: n.words, mistakes: n.mistakes,
+        level: n.level as store.Level, scores: n.scores, tip: n.tip, band: n.band || undefined,
+      }
+      store.addSession(s)
+      setReport(s)
     } catch (e) {
       store.addSession({ ...base, summary: '', newWords: [], mistakes: [] }) // keep minutes even if notes fail
       setError('Could not save lesson notes: ' + (e as Error).message)
@@ -358,6 +385,16 @@ export default function App() {
     const rest = store.getProfiles()
     setProfiles(rest)
     switchProfile(rest[0]?.id ?? '')
+  }
+
+  function sendTyped(e: React.FormEvent) {
+    e.preventDefault()
+    const t = msg.trim()
+    if (!t || !call.current) return
+    say('you', t)
+    call.current.sendText(t)
+    lastSpeech.current = Date.now()
+    setMsg('')
   }
 
   function toggleMute() {
@@ -423,7 +460,48 @@ export default function App() {
 
       {status === 'idle' && profile && !adding && (
         <>
-          <Home profile={profile} sessions={sessions} saving={saving} onPrefs={updatePrefs} />
+          <Home
+            profile={profile}
+            sessions={sessions}
+            saving={saving}
+            onPrefs={updatePrefs}
+            onPractice={() => setPractice(true)}
+            setup={
+              !savedKeys.gemini && !savedKeys.openai && !savedKeys.grok && (
+                <div className="space-y-2 rounded-xl bg-amber-500/15 p-3 ring-1 ring-amber-400/30">
+                  <b>One-time setup: free Gemini key (2 min)</b>
+                  <ol className="list-decimal space-y-0.5 pl-4 text-xs opacity-90">
+                    <li>
+                      Open{' '}
+                      <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener" className="font-semibold text-amber-200 underline">
+                        Google AI Studio ↗
+                      </a>{' '}
+                      and sign in with Google.
+                    </li>
+                    <li>Tap <b>Create API key</b> and copy it.</li>
+                    <li>Paste it below and tap Save. It stays on this phone only.</li>
+                  </ol>
+                  <div className="flex gap-2">
+                    <input
+                      type="password"
+                      value={drafts.gemini}
+                      onChange={(e) => setDrafts((d) => ({ ...d, gemini: e.target.value.trim() }))}
+                      placeholder="Paste your Gemini key"
+                      className="min-w-0 flex-1 rounded bg-slate-900 px-2 py-1.5"
+                    />
+                    <button
+                      onClick={() => (saveKey('gemini', drafts.gemini), pickProvider('gemini', drafts.gemini))}
+                      disabled={!drafts.gemini}
+                      className="rounded bg-emerald-600 px-3 font-semibold disabled:opacity-40"
+                    >
+                      Save
+                    </button>
+                  </div>
+                  <p className="text-[11px] opacity-60">Have an OpenAI or Grok key instead? ⋮ menu → AI &amp; API keys.</p>
+                </div>
+              )
+            }
+          />
           <button
             onClick={() => setMenuOpen(true)}
             aria-label="Menu"
@@ -445,6 +523,7 @@ export default function App() {
           onNew={() => (setMenuOpen(false), setAdding(true))}
           onDelete={deleteProfile}
           onRestore={restored}
+          remindCtx={remindCtx}
           ai={
             <div className="space-y-3 text-sm">
               <p className="text-xs opacity-70">Save a key for each provider you have. Keys stay on this phone only. Pick which one Aria uses for calls.</p>
@@ -545,6 +624,19 @@ export default function App() {
         />
       )}
 
+      {practice && profile && status === 'idle' && (
+        <Practice profile={profile} sessions={sessions} geminiKey={savedKeys.gemini} onClose={() => (setPractice(false), setSessionsVer((v) => v + 1))} />
+      )}
+      {report && profile && status === 'idle' && !practice && (
+        <Report
+          s={report}
+          name={profile.name}
+          onClose={() => setReport(null)}
+          onPractice={() => (setReport(null), setPractice(true))}
+          onRemind={() => setRemind('20:00', remindCtx())}
+        />
+      )}
+
       {status !== 'idle' && (!profile || store.prefsOf(profile).subtitles) && (
       <div
         ref={subsRef}
@@ -552,7 +644,7 @@ export default function App() {
           const d = e.currentTarget
           stick.current = d.scrollHeight - d.scrollTop - d.clientHeight < 40 // user scrolled up = stop auto-follow
         }}
-        className="absolute inset-x-0 bottom-24 max-h-[30dvh] space-y-1.5 overflow-y-auto overscroll-contain scroll-smooth px-3 pt-10 [mask-image:linear-gradient(to_bottom,transparent,black_2.5rem)]"
+        className={`absolute inset-x-0 ${typing && live ? 'bottom-40' : 'bottom-24'} max-h-[30dvh] space-y-1.5 overflow-y-auto overscroll-contain scroll-smooth px-3 pt-10 [mask-image:linear-gradient(to_bottom,transparent,black_2.5rem)]`}
       >
         {lines.map((l, i) => (
           <p key={i} className={`w-fit max-w-[90%] rounded-lg px-3 py-1.5 text-sm ${l.who === 'you' ? 'ml-auto bg-violet-600' : 'bg-white text-slate-900'}`}>
@@ -565,7 +657,26 @@ export default function App() {
       {error && <p className="absolute inset-x-3 bottom-24 rounded bg-red-600/90 px-3 py-1 text-xs">{error}</p>}
 
       {profile && !adding && (
-      <div className="absolute inset-x-0 bottom-0 flex items-center justify-center gap-6 p-6 pb-[max(1.5rem,env(safe-area-inset-bottom))]">
+      <div className="absolute inset-x-0 bottom-0 p-6 pb-[max(1.5rem,env(safe-area-inset-bottom))]">
+      {typing && live && (
+        <form onSubmit={sendTyped} className="mb-3 flex gap-2">
+          <input
+            autoFocus
+            value={msg}
+            onChange={(e) => setMsg(e.target.value)}
+            placeholder="Type to Aria…"
+            enterKeyHint="send"
+            className="min-w-0 flex-1 rounded-full bg-slate-900/90 px-4 py-2.5 text-sm"
+          />
+          <button disabled={!msg.trim()} className="rounded-full bg-violet-600 px-4 font-semibold disabled:opacity-40">Send</button>
+        </form>
+      )}
+      <div className="flex items-center justify-center gap-4">
+        {live && (
+          <button onClick={() => setTyping((t) => !t)} aria-label={typing ? 'Hide keyboard' : 'Type a message'} className={`size-14 rounded-full text-2xl ${typing ? 'bg-violet-600' : 'bg-slate-700'}`}>
+            ⌨️
+          </button>
+        )}
         {live && (
           <button onClick={toggleMute} aria-label={muted ? 'Unmute microphone' : 'Mute microphone'} className={`size-14 rounded-full text-2xl ${muted ? 'bg-amber-500' : 'bg-slate-700'}`}>
             {muted ? '🔇' : '🎙️'}
@@ -578,6 +689,7 @@ export default function App() {
         >
           {live ? 'End lesson' : status === 'connecting' ? 'Connecting…' : 'Talk with Aria'}
         </button>
+      </div>
       </div>
       )}
 

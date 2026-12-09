@@ -102,22 +102,43 @@ export async function connectGemini(opt: { apiKey: string; model: string; voice:
 // ponytail: fixed model id, not in the cost meter (fractions of a cent); make it a setting if it disappears.
 const SUMMARY_MODEL = 'gemini-3.5-flash-lite'
 
-export type SessionNotes = { summary: string; newWords: string[]; mistakes: { wrong: string; right: string }[]; level: string }
+export type SessionNotes = {
+  summary: string
+  words: { word: string; meaning: string; example: string }[]
+  mistakes: { wrong: string; right: string }[]
+  level: string
+  scores: { fluency: number; grammar: number; vocabulary: number }
+  tip: string
+  band: number
+}
 
-export const notesPrompt = (transcript: string) =>
+export const notesPrompt = (transcript: string, nativeLang: string, exam: boolean) =>
   `Transcript of an English speaking lesson (Tutor = AI tutor, Learner = student):
 
 ${transcript}
 
-` +
-  `Write notes for the tutor's memory:
+Write notes for the tutor's memory and the learner's lesson report:
 - summary: 1 sentence, what was talked about and how the learner did.
-` +
-  `- newWords: useful English words or phrases the learner met or should learn (max 8).
-` +
-  `- mistakes: the learner's real grammar/word mistakes with the corrected form (max 5; empty if none).
-` +
-  `- level: the learner's CEFR level judged from their own sentences (A1..C2).`
+- words: useful English words or phrases the learner met or should learn (max 8). meaning: a very short simple-English meaning, then the ${nativeLang} translation (in ${nativeLang}'s own script) in brackets. example: one short natural sentence using it.
+- mistakes: the learner's real grammar/word mistakes with the corrected form (max 5; empty if none).
+- level: the learner's CEFR level judged from their own sentences (A1..C2).
+- scores: 0-100 each, judged only from the learner's own sentences: fluency (length and flow of answers), grammar (accuracy), vocabulary (range).
+- tip: one short, specific tip for next time.
+- band: ${exam ? 'estimated IELTS speaking band 1-9 in steps of 0.5.' : '0 (not an exam).'}`
+
+// Same shape for both schema dialects (Gemini Type enum vs JSON Schema strings).
+export const notesSchema = (T: { obj: string; str: string; arr: string; num: string }, strict: boolean) => {
+  const o = (properties: Record<string, unknown>) => ({ type: T.obj, properties, required: Object.keys(properties), ...(strict && { additionalProperties: false }) })
+  return o({
+    summary: { type: T.str },
+    words: { type: T.arr, items: o({ word: { type: T.str }, meaning: { type: T.str }, example: { type: T.str } }) },
+    mistakes: { type: T.arr, items: o({ wrong: { type: T.str }, right: { type: T.str } }) },
+    level: { type: T.str, enum: ['A1', 'A2', 'B1', 'B2', 'C1', 'C2'] },
+    scores: o({ fluency: { type: T.num }, grammar: { type: T.num }, vocabulary: { type: T.num } }),
+    tip: { type: T.str },
+    band: { type: T.num },
+  })
+}
 
 /** Turns the call transcript into short notes the tutor reads next time. */
 export async function summarizeCall(apiKey: string, prompt: string): Promise<SessionNotes> {
@@ -127,18 +148,43 @@ export async function summarizeCall(apiKey: string, prompt: string): Promise<Ses
     contents: prompt,
     config: {
       responseMimeType: 'application/json',
+      responseSchema: notesSchema({ obj: Type.OBJECT, str: Type.STRING, arr: Type.ARRAY, num: Type.NUMBER }, false),
+    },
+  })
+  return JSON.parse(r.text ?? '{}')
+}
+
+export type SpeechScore = { overall: number; words: { word: string; score: number }[]; tip: string }
+
+/** Pronunciation check: the learner's recording of one target sentence, scored word by word. Gemini key only. */
+export async function scoreSpeech(apiKey: string, wavB64: string, target: string): Promise<SpeechScore> {
+  const ai = new GoogleGenAI({ apiKey, httpOptions: { apiVersion: 'v1beta' } })
+  const r = await ai.models.generateContent({
+    model: SUMMARY_MODEL,
+    contents: [
+      {
+        role: 'user',
+        parts: [
+          { inlineData: { mimeType: 'audio/wav', data: wavB64 } },
+          {
+            text:
+              `An English learner tried to say: "${target}". Listen to the recording and judge their pronunciation. ` +
+              `words: every word of the target sentence in order, score 0-100 for how clearly and correctly it was said (0 if missing). ` +
+              `overall: 0-100. tip: one short, friendly tip about the weakest sound or word. If the recording is silent or unrelated, give low scores and say so in the tip.`,
+          },
+        ],
+      },
+    ],
+    config: {
+      responseMimeType: 'application/json',
       responseSchema: {
         type: Type.OBJECT,
         properties: {
-          summary: { type: Type.STRING },
-          newWords: { type: Type.ARRAY, items: { type: Type.STRING } },
-          mistakes: {
-            type: Type.ARRAY,
-            items: { type: Type.OBJECT, properties: { wrong: { type: Type.STRING }, right: { type: Type.STRING } }, required: ['wrong', 'right'] },
-          },
-          level: { type: Type.STRING, enum: ['A1', 'A2', 'B1', 'B2', 'C1', 'C2'] },
+          overall: { type: Type.NUMBER },
+          words: { type: Type.ARRAY, items: { type: Type.OBJECT, properties: { word: { type: Type.STRING }, score: { type: Type.NUMBER } }, required: ['word', 'score'] } },
+          tip: { type: Type.STRING },
         },
-        required: ['summary', 'newWords', 'mistakes', 'level'],
+        required: ['overall', 'words', 'tip'],
       },
     },
   })

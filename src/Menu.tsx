@@ -3,6 +3,7 @@ import { FOCUS, GOALS, INTERESTS, GOAL_XP, exportBackup, importBackup, prefsOf, 
 import { Chips } from './Onboarding'
 import UpdateCheck from './Update'
 import { useBack } from './back'
+import { getRemind, setRemind, share } from './native'
 
 type Props = {
   profile: Profile
@@ -16,6 +17,7 @@ type Props = {
   onNew(): void
   onDelete(): void
   onRestore(): void
+  remindCtx(): Parameters<typeof setRemind>[1]
 }
 
 const STYLE: [keyof Prefs, string, [string, string][]][] = [
@@ -29,6 +31,7 @@ const SECTIONS = [
   ['progress', '📊', 'Progress & rewards', 'Score, level, streak, badges'],
   ['history', '📜', 'Lesson history', 'Every lesson with notes'],
   ['style', '🎨', 'Tutor style', 'Speed, accent, goals, topics'],
+  ['remind', '🔔', 'Daily reminder', 'Never lose your streak'],
   ['ai', '🔑', 'AI & API keys', 'Gemini, OpenAI, Grok'],
   ['avatar', '🧑', 'Tutor avatar', 'Pick or upload your own'],
   ['learners', '👥', 'Learners', 'Switch, add or remove'],
@@ -86,6 +89,7 @@ export default function Menu(props: Props) {
         {sec === 'progress' && <Progress pr={pr} profile={props.profile} />}
         {sec === 'history' && <History sessions={props.sessions} />}
         {sec === 'style' && <Style {...props} />}
+        {sec === 'remind' && <Remind ctx={props.remindCtx} />}
         {sec === 'ai' && <div className={`${card} space-y-3`}>{props.ai}</div>}
         {sec === 'avatar' && <div className={`${card} space-y-3`}>{props.avatar}</div>}
         {sec === 'learners' && <Learners {...props} />}
@@ -145,6 +149,13 @@ function Progress({ pr, profile }: { pr: ReturnType<typeof progress>; profile: P
         </div>
         <p className="mt-1 text-right text-[11px] opacity-80">{pr.levelSpan - pr.levelXp} XP to level {pr.level + 1}</p>
       </div>
+
+      <button
+        onClick={() => share(`I'm level ${pr.level} (${pr.rank}) on Bolo AI 🔥 ${pr.best}-day best streak, ${pr.words} new English words, ${pr.minutes} minutes of speaking practice!`)}
+        className="w-full rounded-full bg-white/10 py-2.5 font-semibold"
+      >
+        📤 Share my progress
+      </button>
 
       <div className="grid grid-cols-3 gap-2 text-center">
         {[
@@ -322,6 +333,29 @@ function Backup({ onRestore }: { onRestore(): void }) {
         Restore backup
       </button>
       {msg && <p className="text-xs text-emerald-300">{msg}</p>}
+    </div>
+  )
+}
+
+function Remind({ ctx }: { ctx: Props['remindCtx'] }) {
+  const [time, setTime] = useState(getRemind)
+  const [on, setOn] = useState(!!time)
+  const apply = async (t: string) => (await setRemind(t, ctx())) && (setOn(!!t), t && setTime(t))
+  return (
+    <div className={`${card} space-y-3`}>
+      <label className="flex items-center gap-3">
+        <span className="flex-1">
+          <b className="block">Remind me to practise</b>
+          <span className="text-xs opacity-60">One gentle notification a day. Skipped on days you already had a lesson.</span>
+        </span>
+        <input type="checkbox" checked={on} onChange={(e) => apply(e.target.checked ? time || '20:00' : '')} className="size-5" />
+      </label>
+      {on && (
+        <label className="flex items-center justify-between">
+          At
+          <input type="time" value={time} onChange={(e) => e.target.value && apply(e.target.value)} className="rounded-lg bg-slate-900 px-3 py-2" />
+        </label>
+      )}
     </div>
   )
 }

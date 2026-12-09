@@ -1,6 +1,6 @@
 // OpenAI Realtime + xAI Grok Voice: same event protocol over a browser WebSocket, BYOK.
 import { Capacitor, CapacitorHttp } from '@capacitor/core'
-import type { CallEvents, SessionNotes } from './gemini'
+import { notesSchema, type CallEvents, type SessionNotes } from './gemini'
 
 export type RtProvider = 'openai' | 'grok'
 
@@ -166,20 +166,7 @@ export async function summarizeRt(provider: RtProvider, apiKey: string, prompt: 
         json_schema: {
           name: 'notes',
           strict: true,
-          schema: {
-            type: 'object',
-            additionalProperties: false,
-            properties: {
-              summary: { type: 'string' },
-              newWords: { type: 'array', items: { type: 'string' } },
-              mistakes: {
-                type: 'array',
-                items: { type: 'object', additionalProperties: false, properties: { wrong: { type: 'string' }, right: { type: 'string' } }, required: ['wrong', 'right'] },
-              },
-              level: { type: 'string', enum: ['A1', 'A2', 'B1', 'B2', 'C1', 'C2'] },
-            },
-            required: ['summary', 'newWords', 'mistakes', 'level'],
-          },
+          schema: notesSchema({ obj: 'object', str: 'string', arr: 'array', num: 'number' }, true),
         },
       },
     }),

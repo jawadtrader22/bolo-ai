@@ -35,7 +35,7 @@ export type Prefs = {
 export const DEFAULT_PREFS: Prefs = {
   speed: 'normal', accent: 'any', correction: 'gentle', replies: 'short', personality: 'friendly', nativeHelp: true, subtitles: true,
   motion: !matchMedia('(prefers-reduced-motion: reduce)').matches, // OS default; the learner's toggle wins
-  scenario: 'Free talk',
+  scenario: 'Course', // guided lesson path; learners can pick free talk or a role-play instead
   goals: [], focus: [], interests: [],
 }
 export const prefsOf = (p: Profile): Prefs => ({ ...DEFAULT_PREFS, goals: p.goal ? [p.goal] : [], ...p.prefs })
@@ -56,8 +56,69 @@ export const INTERESTS = [
 export const toggle = (list: string[], v: string) => (list.includes(v) ? list.filter((x) => x !== v) : [...list, v])
 export const SPEED_RATE = { slow: 0.85, normal: 1, fast: 1.15 } // OpenAI/Grok audio speed
 
+// Guided path: one short lesson per topic, in order, per CEFR level. Progress = which titles have a saved lesson.
+export const COURSE: Record<string, [string, string][]> = {
+  A1: [
+    ['Introduce yourself', 'name, age, city, job or school; "My name is…", "I am from…"'],
+    ['My family', 'family words and "I have…", "He/She is…"'],
+    ['Numbers, days & time', 'telling the time, days of the week, simple plans'],
+    ['Food I like', '"I like / I don\'t like", ordering simple food'],
+    ['My home', 'rooms and things at home, "there is / there are"'],
+    ['My daily routine', 'present simple for every day: wake up, go, eat, sleep'],
+  ],
+  A2: [
+    ['Shopping & prices', 'asking prices, sizes, "How much is…?", "Can I have…?"'],
+    ['Last weekend', 'past simple: regular and common irregular verbs'],
+    ['Weather & seasons', 'weather words, "It is…", talking about favourite season'],
+    ['Directions in town', 'left/right/straight, places in town, asking politely'],
+    ['At the doctor', 'body and health words, "I have a headache", advice with "should"'],
+    ['Future plans', '"going to" and "will" for plans and predictions'],
+  ],
+  B1: [
+    ['Work & studies', 'describing a job or course, likes and challenges'],
+    ['A travel story', 'past continuous + past simple to tell a story'],
+    ['Giving opinions', '"In my opinion", "I agree/disagree because…"'],
+    ['Problems & complaints', 'polite complaints and solutions in a shop or hotel'],
+    ['Comparing things', 'comparatives and superlatives in real choices'],
+    ['How life changed', '"used to", present perfect for life changes'],
+  ],
+  B2: [
+    ['Job interview answers', 'strengths, weaknesses, past achievements with examples'],
+    ['Pros & cons debate', 'linking words: however, on the other hand, although'],
+    ['If things were different', 'second and third conditionals'],
+    ['Telling a story well', 'narrative tenses, building suspense, reactions'],
+    ['Technology & society', 'discussing trends, cause and effect'],
+    ['Polite & diplomatic', 'softening language, polite requests and refusals'],
+  ],
+  C1: [
+    ['Persuade me', 'persuasive structure, rhetorical questions, strong vocabulary'],
+    ['Idioms in conversation', 'common idioms used naturally in context'],
+    ['Big ideas', 'abstract topics: success, happiness, freedom'],
+    ['Present an idea', 'a 2-minute pitch with clear structure'],
+    ['Handling disagreement', 'challenging ideas politely, conceding points'],
+    ['Nuance & tone', 'formal vs informal register, hedging, emphasis'],
+  ],
+}
+export const courseLevel = (l: Level) => (l === 'test' ? 'A2' : l === 'C2' ? 'C1' : l)
+/** Next course lesson: first title at the learner's level without a saved lesson (then the next level). */
+export function courseNext(p: Profile, sessions: Session[]) {
+  const done = new Set(sessions.map((s) => s.scenario))
+  const levels = Object.keys(COURSE)
+  for (const lv of levels.slice(levels.indexOf(courseLevel(p.level)))) {
+    const i = COURSE[lv].findIndex(([t]) => !done.has(`Course: ${t}`))
+    if (i >= 0) return { level: lv, n: i + 1, of: COURSE[lv].length, title: COURSE[lv][i][0], goal: COURSE[lv][i][1] }
+  }
+  const [t, g] = COURSE.C1[0] // all done: start the top level again
+  return { level: 'C1', n: 1, of: COURSE.C1.length, title: t, goal: g }
+}
+
 export const SCENARIOS: Record<string, string> = {
   'Free talk': '',
+  'IELTS speaking test':
+    'You are an IELTS speaking examiner. Run a full mock test: Part 1, 4-5 short questions about home, work or study and hobbies. ' +
+    'Part 2, give one cue-card topic with 3 points, say they have one minute to think, then let them speak for up to 2 minutes without interrupting. ' +
+    'Part 3, 4-5 deeper discussion questions on the same theme. Stay neutral like a real examiner and do not correct during the test. ' +
+    'At the end give an estimated band score (fluency, vocabulary, grammar, pronunciation) and two tips.',
   'Job interview': 'You are the interviewer for a job the learner wants. Ask real interview questions one by one.',
   'Café order': 'You are a barista in a busy café. The learner orders food and drinks.',
   'At the doctor': 'You are a friendly doctor. The learner describes how they feel.',
@@ -74,6 +135,8 @@ export const SCENARIOS: Record<string, string> = {
 }
 
 export type Mistake = { wrong: string; right: string }
+export type Word = { word: string; meaning: string; example: string }
+export type Scores = { fluency: number; grammar: number; vocabulary: number } // 0-100
 export type Session = {
   profileId: string
   at: number
@@ -83,7 +146,11 @@ export type Session = {
   newWords: string[]
   mistakes: Mistake[]
   level?: Level
-  scenario?: string // role-play used (v1.0.4+)
+  scenario?: string // role-play used (v1.0.4+), "Course: <title>" for course lessons
+  words?: Word[] // v1.0.7+: meaning + example for each new word
+  scores?: Scores
+  tip?: string
+  band?: number // IELTS estimate, mock tests only
 }
 
 const read = <T,>(k: string, d: T): T => JSON.parse(localStorage.getItem(k) ?? 'null') ?? d
@@ -144,7 +211,11 @@ export function tutorPrompt(p: Profile, history: Session[]) {
     instant: 'Correct every grammar or word mistake right away: name the error in a few words, give the correct sentence, ask them to say it again.',
     end: 'Do not interrupt to correct. Remember their mistakes; when they say goodbye (or after about 10 minutes) list the top 3 with corrections.',
   }[f.correction]
-  const scene = SCENARIOS[f.scenario]
+  const course = f.scenario === 'Course' ? courseNext(p, history) : null
+  const scene = course
+    ? `Course lesson ${course.level}.${course.n} "${course.title}" (${course.goal}). Warm up with one easy question, ` +
+      `teach 3-4 key phrases for it, practise them in a short real-life role-play, then recap what they learned.`
+    : SCENARIOS[f.scenario]
   const goals = f.goals.join(', ') || 'everyday conversation'
   const focus = f.focus.filter((k) => FOCUS[k]).map((k) => `\n- Focus on ${k.toLowerCase()}: ${FOCUS[k]}.`).join('')
   const topics = f.interests.length ? ` and topics they enjoy (${f.interests.join(', ')})` : ''
@@ -169,6 +240,7 @@ ${memory ? `What you remember from past sessions (newest first):\n${memory}\nNat
 /** First thing the tutor says, as a hidden instruction. */
 export function openingCue(p: Profile, history: Session[]) {
   const scene = prefsOf(p).scenario
+  if (scene === 'Course') return `(${p.name} is starting the course lesson "${courseNext(p, history).title}". Greet them by name and start the lesson.)`
   if (SCENARIOS[scene]) return `(${p.name} chose the role-play "${scene}". Greet them by name in one sentence, then start the role-play.)`
   return history.length
     ? `(${p.name} is back for another session. Greet them by name and mention one thing from last time in a few words.)`
@@ -183,6 +255,41 @@ export function streak(sessions: Session[]) {
   let n = 0
   while (days.has(d.toDateString())) n++, d.setDate(d.getDate() - 1)
   return n
+}
+
+// ---- Practice: spaced review (Leitner boxes) of new words and of the learner's own corrected sentences.
+// State per learner: { "w:word" | "s:sentence": { box, due, n } }. Cards come from saved lessons, so nothing else to keep in sync.
+type Card = { box: number; due: number; n: number }
+const DAYS = [0, 1, 3, 7, 14, 30, 60] // wait after reaching box i
+const reviewKey = (pid: string) => `bolo.review.${pid}`
+export const getReview = (pid: string) => read<Record<string, Card>>(reviewKey(pid), {})
+export function grade(pid: string, key: string, ok: boolean) {
+  const r = getReview(pid)
+  const c = r[key] ?? { box: 0, due: 0, n: 0 }
+  const box = ok ? Math.min(c.box + 1, DAYS.length - 1) : 0
+  const day = new Date()
+  day.setHours(4, 0, 0, 0) // due "that morning", so a card is ready all day
+  r[key] = { box, due: ok ? day.getTime() + DAYS[box] * 864e5 : 0, n: c.n + (ok ? 1 : 0) }
+  write(reviewKey(pid), r)
+}
+export type PracticeItem = { kind: 'word'; key: string; word: Word } | { kind: 'say'; key: string; text: string; wrong: string }
+/** Today's practice: due cards first, then a few new ones. Small on purpose so it takes ~3 minutes. */
+export function practiceQueue(pid: string, sessions: Session[], max = 8) {
+  const r = getReview(pid)
+  const now = Date.now()
+  const words = new Map<string, Word>()
+  const says = new Map<string, Mistake>()
+  for (const s of [...sessions].reverse()) {
+    for (const w of s.newWords) words.set(w.toLowerCase(), s.words?.find((x) => x.word.toLowerCase() === w.toLowerCase()) ?? { word: w, meaning: '', example: '' })
+    for (const m of s.mistakes) if (m.right.split(' ').length >= 3) says.set(m.right, m)
+  }
+  const items: PracticeItem[] = [
+    ...[...words.values()].map((w) => ({ kind: 'word' as const, key: `w:${w.word.toLowerCase()}`, word: w })),
+    ...[...says.values()].map((m) => ({ kind: 'say' as const, key: `s:${m.right}`, text: m.right, wrong: m.wrong })),
+  ]
+  const due = items.filter((i) => r[i.key] && r[i.key].due <= now).sort((a, b) => r[a.key].due - r[b.key].due)
+  const fresh = items.filter((i) => !r[i.key]).reverse().sort((a, b) => +(a.kind === 'say') - +(b.kind === 'say')) // words first, newest lessons first
+  return [...due, ...fresh.slice(0, 5)].slice(0, max)
 }
 
 // ---- Learning score (Duolingo-style XP, levels, badges). Derived from saved lessons only: nothing extra stored,
@@ -200,7 +307,8 @@ export function progress(p: Profile, sessions: Session[]) {
   const byDay = new Map<string, number>()
   for (const s of sessions) byDay.set(dayKey(s.at), (byDay.get(dayKey(s.at)) ?? 0) + s.minutes)
   const goalDays = [...byDay.values()].filter((m) => m >= p.dailyMin).length
-  const xp = sessions.reduce((n, s) => n + xpOf(s), 0) + goalDays * GOAL_XP
+  const reviews = Object.values(getReview(p.id)).reduce((n, c) => n + c.n, 0)
+  const xp = sessions.reduce((n, s) => n + xpOf(s), 0) + goalDays * GOAL_XP + reviews * 2 // 2 XP per correct practice card
   const level = levelOf(xp)
   const words = new Set(sessions.flatMap((s) => s.newWords.map((w) => w.toLowerCase()))).size
   const minutes = sessions.reduce((n, s) => n + s.minutes, 0)
@@ -229,11 +337,13 @@ export function progress(p: Profile, sessions: Session[]) {
     ['🎯', 'Goal getter', 'Daily goal on 5 days', goalDays >= 5],
     ['✍️', 'Mistake hunter', '25 corrections learned', fixes >= 25],
     ['🎭', 'Role-player', '5 role-play lessons', roleplays >= 5],
+    ['🧩', 'Practice pro', '50 practice cards right', reviews >= 50],
+    ['🗺️', 'Course climber', '6 course lessons', sessions.filter((s) => s.scenario?.startsWith('Course: ')).length >= 6],
   ].map(([icon, name, desc, got]) => ({ icon, name, desc, got })) as { icon: string; name: string; desc: string; got: boolean }[]
   return {
     xp, level, rank: RANKS[Math.min(level, RANKS.length) - 1],
     levelXp: xp - levelStart(level), levelSpan: levelStart(level + 1) - levelStart(level),
-    words, minutes: Math.round(minutes), fixes, streak: streak(sessions), best, goalDays, week, badges,
+    words, minutes: Math.round(minutes), fixes, reviews, streak: streak(sessions), best, goalDays, week, badges,
   }
 }
 

@@ -18,11 +18,18 @@ Have real voice calls with Aria, a 3D tutor who lip-syncs, blinks, listens when 
 - **Voice calls with barge-in** — interrupt any time; mic mute; idle calls auto-end
 - **Corrections your way** — gentle, every mistake, or a list at the end
 - **Memory** — each lesson is summarised (mistakes, new words, level) and revisited next time
+- **Guided course** — 30 short lessons from A1 to C1, picked in order automatically (or choose free talk / a role-play)
+- **IELTS speaking mock test** — full Part 1-2-3 test with an estimated band score
+- **Lesson report card** — after every lesson: fluency, grammar and vocabulary scores, one tip, your mistakes and new words with meanings in your language
+- **Daily practice** — 3-minute spaced-review cards for your new words, plus "Say it right" for your own corrected sentences with a word-by-word pronunciation score (Gemini key)
+- **Daily reminder** — one gentle notification at your time, skipped on days you already practised
+- **Type instead of talk** — ⌨️ during a call, for noisy or quiet places
+- **Share your progress** — level, streak and words, to any app
 - **14 role-plays** — job interview, café, doctor, airport, visa interview, small talk…
 - **Tutor style** — speed, accent (US/UK/AU/IN), reply length, mood, native-language hints, subtitles
 - **Choose your tutor's avatar** — realistic (default), a light CC0 one, or upload your own `.glb` (e.g. made from a selfie at [avaturn.me](https://avaturn.me)); it stays on the phone
 - **Goals, focus and interests** — pick several of each (job interview + travel, pronunciation + vocabulary, cricket + movies…); the tutor steers lessons to match
-- **Progress & rewards** — XP, levels and ranks, streaks, a weekly chart and 13 badges, all scored automatically from your lessons
+- **Progress & rewards** — XP, levels and ranks, streaks, a weekly chart and 15 badges, all scored automatically from your lessons
 - **One key per provider** — save Gemini, OpenAI and Grok keys side by side and switch any time
 - **In-app updates** — ⋮ menu → Updates & about → Check for updates; a new version downloads straight from GitHub Releases
 - **Profiles** — one per learner, CEFR "Test me" placement, kid-safe mode under 13, streaks

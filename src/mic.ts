@@ -93,3 +93,27 @@ export async function startMic(on: Parameters<typeof createGate>[0], useTestInpu
     },
   }
 }
+
+/** Records one utterance (stops itself ~0.7 s after the learner stops talking, or at maxMs) as base64 16 kHz WAV. */
+export async function recordOnce(maxMs = 12000) {
+  const chunks: Int16Array[] = []
+  let done!: () => void
+  const finished = new Promise<void>((r) => (done = r))
+  const m = await startMic({ audio: (p) => chunks.push(new Int16Array(p.slice(0))), speech: () => {}, speechEnd: () => done() })
+  const t = setTimeout(done, maxMs)
+  await finished
+  clearTimeout(t)
+  m.stop()
+  const n = chunks.reduce((k, c) => k + c.length, 0)
+  const v = new DataView(new ArrayBuffer(44 + n * 2))
+  const str = (o: number, s: string) => [...s].forEach((c, i) => v.setUint8(o + i, c.charCodeAt(0)))
+  str(0, 'RIFF'), v.setUint32(4, 36 + n * 2, true), str(8, 'WAVEfmt '), v.setUint32(16, 16, true), v.setUint16(20, 1, true)
+  v.setUint16(22, 1, true), v.setUint32(24, 16000, true), v.setUint32(28, 32000, true), v.setUint16(32, 2, true), v.setUint16(34, 16, true)
+  str(36, 'data'), v.setUint32(40, n * 2, true)
+  let o = 44
+  for (const c of chunks) for (const s of c) v.setInt16(o, s, true), (o += 2)
+  const bytes = new Uint8Array(v.buffer)
+  let bin = ''
+  for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000))
+  return { b64: btoa(bin), seconds: n / 16000 }
+}
