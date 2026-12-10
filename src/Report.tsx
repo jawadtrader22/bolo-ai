@@ -82,8 +82,8 @@ export default function Report({ s, name, onClose, onPractice, onRemind }: Props
           <div>
             <p className="mb-1 text-xs uppercase tracking-wider opacity-50">New words</p>
             <ul className="space-y-1">
-              {(s.words ?? s.newWords.map((word) => ({ word, meaning: '' }))).map((w) => (
-                <li key={w.word}>
+              {(s.words ?? s.newWords.map((word) => ({ word, meaning: '' }))).map((w, i) => (
+                <li key={i}>
                   <b>{w.word}</b>
                   {w.meaning && <span className="opacity-70"> — {w.meaning}</span>}
                 </li>

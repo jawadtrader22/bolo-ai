@@ -5,7 +5,7 @@ import { HeadAudio } from '@met4citizen/headaudio/dist/headaudio.min.mjs'
 import headWorkletUrl from '@met4citizen/headaudio/dist/headworklet.min.mjs?url'
 import visemeModelUrl from '@met4citizen/headaudio/dist/model-en-mixed.bin?url'
 
-export type Avatar = Awaited<ReturnType<typeof createAvatar>>
+export type Avatar = Pick<Awaited<ReturnType<typeof createAvatar>>, 'play' | 'say' | 'endTurn' | 'interrupt' | 'dispose' | 'view'> & { head: { audioCtx: AudioContext } }
 
 // Real room light (CC0 HDRI, polyhaven.com 'wooden_lounge') replaces TalkingHead's synthetic studio light.
 // The blurred photo behind her (public/env/room-bg.jpg, cropped from the same HDRI) is plain CSS in App.
@@ -87,6 +87,10 @@ export async function createAvatar(el: HTMLElement, url: string, onSpeaking: (on
   let rate = 0
   return {
     head,
+    /** Camera height for the Home screen (idle) or a call. */
+    view(call: boolean) {
+      head.setView('upper', { cameraY: call ? FACE_Y.call : FACE_Y.idle })
+    },
     /** Queue one chunk of model speech (16-bit LE PCM). */
     async play(pcm: ArrayBuffer, sampleRate: number) {
       if (head.audioCtx.state === 'suspended') await head.audioCtx.resume()

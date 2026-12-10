@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
 import { marks } from './marks'
 import { registerPlugin } from '@capacitor/core'
-import { FACE_Y, createAvatar, type Avatar } from './avatar'
+import { createAvatar, type Avatar } from './avatar'
+import { createPuppet } from './puppet'
 import { startMic } from './mic'
 import { GEMINI_RATE, GEMINI_VOICES, SCRIPT_LANGS, connectGemini, defaultLiveModel, listLiveModels, notesPrompt, quickText, scriptPrompt, summarizeCall } from './gemini'
 import { RT_RATE, RT_VOICES, connectRealtime, listRtModels, quickTextRt, summarizeRt } from './realtime'
@@ -32,9 +33,10 @@ const TEST = new URLSearchParams(location.search).has('test') // feed test clips
 // avaturn: TalkingHead repo sample, free for NON-commercial use only. Default.
 // simple: our own MPFB build (CC0 assets, 1.5 MB), recipe in tools/avatar.
 // custom: the learner's own GLB (e.g. from a selfie at avaturn.me), kept in IndexedDB.
+// 2d: painted portrait + mouth/blink patches (src/puppet.ts), no WebGL.
 type AvatarCfg = { label: string; baseline: Record<string, number>; happy?: Record<string, number> }
 const AVATARS: Record<string, AvatarCfg> = {
-  avaturn: { label: 'Realistic (default)', baseline: { headRotateX: -0.05, eyeBlinkLeft: 0.15, eyeBlinkRight: 0.15 } },
+  avaturn: { label: 'Realistic 3D', baseline: { headRotateX: -0.05, eyeBlinkLeft: 0.15, eyeBlinkRight: 0.15 } },
   simple: {
     label: 'Simple 3D (light)',
     baseline: { headRotateX: -0.05 },
@@ -46,7 +48,10 @@ const AVATARS: Record<string, AvatarCfg> = {
     },
   },
   custom: { label: 'My own avatar (.glb)', baseline: { headRotateX: -0.05 } },
+  '2d': { label: 'Painted 2D (lightest)', baseline: {} },
 }
+// No saved choice: phones with ≤4 GB RAM start with the light 2D Aria, others with 3D.
+const DEFAULT_AV = ((navigator as { deviceMemory?: number }).deviceMemory ?? 8) <= 4 ? '2d' : 'avaturn'
 const CUSTOM_FILE = 'avatar.glb'
 
 const Screen = registerPlugin<{ keepOn(o: { on: boolean }): Promise<void> }>('Screen') // android-app/.../ScreenPlugin.java
@@ -118,7 +123,7 @@ export default function App() {
   const [savedKeys, setSavedKeys] = useState(() => ({ gemini: keyOf('gemini'), openai: keyOf('openai'), grok: keyOf('grok') }))
   const [drafts, setDrafts] = useState(savedKeys)
 
-  const [avId, setAvId] = useState(() => (ls('bolo.avatar') in AVATARS ? ls('bolo.avatar') : 'avaturn'))
+  const [avId, setAvId] = useState(() => (ls('bolo.avatar') in AVATARS ? ls('bolo.avatar') : DEFAULT_AV))
   const [avVer, setAvVer] = useState(0) // bump = reload (new custom file)
   const fileRef = useRef<HTMLInputElement>(null)
 
@@ -134,6 +139,13 @@ export default function App() {
     let url = ''
     setStatus('loading')
     ;(async () => {
+      if (avId === '2d') {
+        const x = await createPuppet(stageRef.current!, setSpeaking)
+        if (dead) return x.dispose()
+        avatar.current = a = x
+        x.view(false)
+        return setStatus('idle')
+      }
       const file = avId === 'custom' ? await store.fileGet(CUSTOM_FILE) : null
       if (avId === 'custom' && !file) throw new Error('no file uploaded yet')
       url = file ? URL.createObjectURL(file) : `./avatars/${avId}.glb`
@@ -269,7 +281,7 @@ export default function App() {
 
   // Move the camera so the face stays clear of the panel shown in each state.
   useEffect(() => {
-    avatar.current?.head.setView('upper', { cameraY: status === 'live' || status === 'connecting' ? FACE_Y.call : FACE_Y.idle })
+    avatar.current?.view(status === 'live' || status === 'connecting')
   }, [status])
 
   // Tilt parallax: only the room photo slides against the tilt, for depth. Gyro only, no permission on Android.

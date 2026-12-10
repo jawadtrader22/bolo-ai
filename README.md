@@ -31,7 +31,7 @@ Have real voice calls with Aria, a 3D tutor who lip-syncs, blinks, listens when 
 - **Smart subtitles** — sentences to repeat glow green, words to learn glow amber, and what you say in Urdu (or Hindi, Arabic…) is written in your own script; they follow the conversation, and scrolling up to re-read shows a "Latest" button
 - **Lesson length** — Short (~5 min), Medium (~12 min, default) or Long (~20 min); each course lesson teaches phrases one by one, practises them in role-plays and free talk, checks them, then recaps
 - **Tutor style** — speed, accent (US/UK/AU/IN), reply length, mood, subtitles
-- **Choose your tutor's avatar** — realistic (default), a light CC0 one, or upload your own `.glb` (e.g. made from a selfie at [avaturn.me](https://avaturn.me)); it stays on the phone
+- **Choose your tutor's avatar** — realistic 3D, a light CC0 3D one, a painted 2D Aria (lightest: about 170 KB, picked automatically on phones with 4 GB RAM or less), or upload your own `.glb` (e.g. made from a selfie at [avaturn.me](https://avaturn.me)); it stays on the phone
 - **Goals, focus and interests** — pick several of each (job interview + travel, pronunciation + vocabulary, cricket + movies…); the tutor steers lessons to match
 - **Progress & rewards** — XP, levels and ranks, streaks, a weekly chart and 15 badges, all scored automatically from your lessons
 - **One key per provider** — save Gemini, OpenAI and Grok keys side by side and switch any time
@@ -95,6 +95,7 @@ Code: [MIT](LICENSE).
 
 Third-party assets keep their own licenses:
 - `public/avatars/avaturn.glb` — sample avatar from the TalkingHead project, made with Avaturn; **free for non-commercial use only**. Replace it before any commercial use.
+- `public/aria2d/` — painted 2D Aria, generated with OpenAI gpt-image for this project (portrait plus mouth and blink edits); animated in `src/puppet.ts`.
 - `public/avatars/simple.glb` — built with MPFB from MakeHuman assets, TalkingHead's MPFB rig and Mika Suominen's viseme/face-unit packs, all CC0.
 - `public/env/wooden_lounge.hdr` and `room-bg.jpg` — [Poly Haven](https://polyhaven.com/a/wooden_lounge), CC0.
 - TalkingHead and HeadAudio — MIT.
