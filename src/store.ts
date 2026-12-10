@@ -35,6 +35,7 @@ export type Prefs = {
   native: Native
   subtitles: boolean
   motion: boolean
+  lessonLen: LessonLen
   greet: boolean // Aria says a pre-recorded hello when the app opens
   scenario: string
   // multi-select: picked in onboarding, editable in Tutor style
@@ -46,6 +47,7 @@ export const DEFAULT_PREFS: Prefs = {
   speed: 'normal', accent: 'any', correction: 'gentle', replies: 'short', personality: 'friendly', native: 'auto', subtitles: true,
   motion: !matchMedia('(prefers-reduced-motion: reduce)').matches, // OS default; the learner's toggle wins
   greet: true,
+  lessonLen: 'medium',
   scenario: 'Course', // guided lesson path; learners can pick free talk or a role-play instead
   goals: [], focus: [], interests: [],
 }
@@ -175,10 +177,26 @@ export type Session = {
   done?: string[] // v1.1.1+: earlier course lessons finished in the same call (scenario holds the last one)
 }
 
-/** What the tutor does in one course lesson. Also sent mid-call when the learner moves on. */
-export const lessonPlan = (c: ReturnType<typeof courseNext>) =>
-  `Course lesson ${c.level}.${c.n} "${c.title}" (${c.goal}). Warm up with one easy question, ` +
-  `teach 3-4 key phrases for it, practise them in a short real-life role-play, then recap what they learned.`
+// How long one lesson runs. Medium is the default: long enough to really practise, short enough for every day.
+export type LessonLen = 'short' | 'medium' | 'long'
+const LEN = {
+  short: { min: 5, phrases: '3-4', scenes: 1, talk: 1, check: 2, uses: 1, turns: 8 },
+  medium: { min: 12, phrases: '5-6', scenes: 2, talk: 3, check: 3, uses: 2, turns: 14 },
+  long: { min: 20, phrases: '7-8', scenes: 3, talk: 4, check: 4, uses: 3, turns: 22 },
+}
+
+/** What the tutor does in one course lesson (Presentation → Practice → Production). Also sent mid-call when the learner moves on. */
+export const lessonPlan = (c: ReturnType<typeof courseNext>, len: LessonLen = 'medium') => {
+  const L = LEN[len]
+  return `Course lesson ${c.level}.${c.n} "${c.title}" (${c.goal}). About ${L.min} minutes, in steps. Do one step at a time and wait for the learner after each turn; never squeeze several steps into one reply.
+  1. Warm-up: 2 easy questions about the topic.
+  2. Teach ${L.phrases} key phrases, ONE at a time: say it, explain it simply, give an example, have them say it, then ask them to make their own sentence with it.
+  3. Practice: ${L.scenes} short real-life role-play${L.scenes > 1 ? 's' : ''} (at least 4 exchanges each) where they use the phrases.
+  4. Free talk: ${L.talk} open question${L.talk > 1 ? 's' : ''} about their own life that need${L.talk > 1 ? '' : 's'} the phrases.
+  5. Quick check: ${L.check} prompts like "How do you ask the price?" that they answer with a phrase.
+  6. Recap: the phrases they learned, and one thing they did well.
+  The lesson is complete only after all steps AND once they have used every phrase correctly at least ${L.uses} time${L.uses > 1 ? 's' : ''} in their own sentences. Before that, never say the lesson is complete or mention the next lesson (unless they ask to skip).`
+}
 
 const read = <T,>(k: string, d: T): T => JSON.parse(localStorage.getItem(k) ?? 'null') ?? d
 const write = (k: string, v: unknown) => localStorage.setItem(k, JSON.stringify(v))
@@ -266,16 +284,16 @@ export function tutorPrompt(p: Profile, history: Session[]) {
     end: 'Do not interrupt to correct. Remember their mistakes; when they say goodbye (or after about 10 minutes) list the top 3 with corrections.',
   }[f.correction]
   const course = f.scenario === 'Course' ? courseNext(p, history) : null
-  const scene = course ? lessonPlan(course) : SCENARIOS[f.scenario]
+  const scene = course ? lessonPlan(course, f.lessonLen) : SCENARIOS[f.scenario]
   // The call never "ends" from the tutor's side: after a lesson or role-play the learner chooses what's next.
   const flow = course
     ? `
 - When the lesson's recap is done: in one or two warm sentences say this lesson is complete and praise one thing they did well. Then ask what they'd like: go on to the next lesson ("${courseNext(p, history, [course.title]).title}"), practise this one a bit more, or go over a part again. Wait for their answer.
 - If they want the next lesson (or say "next", "aage", "continue"), call the next_lesson tool right away, with no goodbye, then start the lesson it returns with one short warm-up question. Do this every time a lesson ends.
-- If they want more practice or a repeat: a fresh round of the same phrases with new examples or a new situation; explain anything unclear again, more simply.
+- If they want more practice or a repeat: run steps 3-5 again with new situations and examples (a full round, not just one word), explain anything unclear again more simply, then recap again.
 - If they just want to chat or ask something, do that, then offer the next lesson again later.`
     : `
-- When a role-play or topic comes to a natural end, don't wrap up: offer to play it again with a twist, try a new situation, or talk about something else.`
+- Play each role-play or topic fully (at least ${LEN[f.lessonLen].turns} exchanges) before it ends. When it comes to a natural end, don't wrap up: offer to play it again with a twist, try a new situation, or talk about something else.`
   const goals = f.goals.join(', ') || 'everyday conversation'
   const focus = f.focus.filter((k) => FOCUS[k]).map((k) => `\n- Focus on ${k.toLowerCase()}: ${FOCUS[k]}.`).join('')
   const topics = f.interests.length ? ` and topics they enjoy (${f.interests.join(', ')})` : ''
@@ -292,7 +310,7 @@ Rules:
 - ${nativeRule(p, history)}${f.speed === 'normal' ? '' : `
 - Speak ${f.speed === 'slow' ? 'slowly and clearly, with short pauses' : 'at a natural, fast native pace'}.`}${accent ? `
 - Speak with a ${accent} English accent and use ${accent} words and spelling.` : ''}
-- ${scene ? `Role-play for this lesson: ${scene} Stay in the role; step out briefly only to correct.` : `Steer topics toward their goals (${goals})${topics}.`}${p.age < 13 ? '\n- The learner is a child: simple words, playful, kid-safe topics only.' : ''}
+- ${course ? `This lesson: ${scene}` : scene ? `Role-play for this lesson: ${scene} Stay in the role; step out briefly only to correct.` : `Steer topics toward their goals (${goals})${topics}.`}${p.age < 13 ? '\n- The learner is a child: simple words, playful, kid-safe topics only.' : ''}
 - Never end the call or say goodbye on your own, and never say "see you next time" or "next session": the learner decides when to stop (they have an End button). Say goodbye only if they say they want to stop.${flow}
 - When you give a word or sentence to learn or repeat, say it on its own, clearly, right after "say" or "repeat" (e.g. Say: I went to the market.), so it stands out in the subtitles.
 - Be encouraging. Never lecture.

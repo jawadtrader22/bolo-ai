@@ -28,7 +28,8 @@ Have real voice calls with Aria, a 3D tutor who lip-syncs, blinks, listens when 
 - **Share your progress** — level, streak and words, to any app
 - **14 role-plays** — job interview, café, doctor, airport, visa interview, small talk…
 - **Teaching mode** (switch on the home screen) — Auto, Teacher (explains in your language, you practise in English), Hints, or English only; Auto uses less of your language as your level grows
-- **Smart subtitles** — sentences to repeat glow green, words to learn glow amber, and what you say in Urdu (or Hindi, Arabic…) is written in your own script
+- **Smart subtitles** — sentences to repeat glow green, words to learn glow amber, and what you say in Urdu (or Hindi, Arabic…) is written in your own script; they follow the conversation, and scrolling up to re-read shows a "Latest" button
+- **Lesson length** — Short (~5 min), Medium (~12 min, default) or Long (~20 min); each course lesson teaches phrases one by one, practises them in role-plays and free talk, checks them, then recaps
 - **Tutor style** — speed, accent (US/UK/AU/IN), reply length, mood, subtitles
 - **Choose your tutor's avatar** — realistic (default), a light CC0 one, or upload your own `.glb` (e.g. made from a selfie at [avaturn.me](https://avaturn.me)); it stays on the phone
 - **Goals, focus and interests** — pick several of each (job interview + travel, pronunciation + vocabulary, cricket + movies…); the tutor steers lessons to match

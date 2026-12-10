@@ -23,6 +23,7 @@ type Props = {
 
 const STYLE: [keyof Prefs, string, [string, string][]][] = [
   ['native', 'Teaching mode', [['auto', 'Auto (by level)'], ['teacher', 'Teacher: explains in my language'], ['hints', 'Hints when stuck'], ['english', 'English only']]],
+  ['lessonLen', 'Lesson length', [['short', 'Short · ~5 min'], ['medium', 'Medium · ~12 min'], ['long', 'Long · ~20 min']]],
   ['speed', 'Speaking speed', [['slow', 'Slow'], ['normal', 'Normal'], ['fast', 'Fast']]],
   ['accent', 'Accent', [['any', 'Any'], ['US', 'American'], ['UK', 'British'], ['AU', 'Australian'], ['IN', 'Indian']]],
   ['correction', 'Corrections', [['gentle', 'Gentle'], ['instant', 'Every mistake'], ['end', 'At the end']]],

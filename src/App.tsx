@@ -68,6 +68,8 @@ export default function App() {
   const subsRef = useRef<HTMLDivElement>(null)
   const bgRef = useRef<HTMLDivElement>(null)
   const stick = useRef(true) // subtitles follow the newest line unless the learner scrolled up
+  const touchedAt = useRef(0) // last time the learner touched/wheeled the subtitles (our own smooth scroll must not count)
+  const [behind, setBehind] = useState(false) // learner is reading older lines: show "Latest" button
   const callProvider = useRef<Provider>('gemini') // provider + key used for this call's notes
   const callKey = useRef('')
 
@@ -293,8 +295,21 @@ export default function App() {
 
   useEffect(() => {
     const d = subsRef.current
-    if (d && stick.current) d.scrollTop = d.scrollHeight
+    if (d && stick.current) d.scrollTo({ top: d.scrollHeight, behavior: 'smooth' })
   }, [lines])
+  // Box resized (typing bar, phone keyboard): stay on the newest line
+  useEffect(() => {
+    const d = subsRef.current
+    if (!d) return
+    const ro = new ResizeObserver(() => stick.current && d.scrollTo({ top: d.scrollHeight }))
+    ro.observe(d)
+    return () => ro.disconnect()
+  }, [status])
+  const toLatest = () => {
+    stick.current = true
+    setBehind(false)
+    subsRef.current?.scrollTo({ top: subsRef.current.scrollHeight, behavior: 'smooth' })
+  }
 
   // The learner's finished line, rewritten in their own script (Urdu stays Urdu, not Hindi/Roman letters).
   function fixScript(line: Line) {
@@ -330,6 +345,7 @@ export default function App() {
     setError('')
     setLines([])
     stick.current = true
+    setBehind(false)
     setCost(0)
     costRef.current = 0
     transcript.current = []
@@ -373,7 +389,7 @@ export default function App() {
             if (name !== 'next_lesson' || !course) return { error: 'not available' }
             lessonsDone.current.push(store.courseNext(profile, sessions, lessonsDone.current).title)
             const c = showLesson()
-            return { lesson: store.lessonPlan(c), how: 'Say in one line that the new lesson starts, ask ONE warm-up question, then wait for their answer. Teach it step by step over several turns.', after_it: store.courseNext(profile, sessions, [...lessonsDone.current, c.title]).title }
+            return { lesson: store.lessonPlan(c, store.prefsOf(profile).lessonLen), how: 'Say in one line that the new lesson starts, ask ONE warm-up question, then wait for their answer. Teach it step by step over several turns.', after_it: store.courseNext(profile, sessions, [...lessonsDone.current, c.title]).title }
           },
       }
       const c =
@@ -765,11 +781,15 @@ export default function App() {
       {status !== 'idle' && (!profile || store.prefsOf(profile).subtitles) && (
       <div
         ref={subsRef}
+        onWheel={() => (touchedAt.current = Date.now())}
+        onTouchMove={() => (touchedAt.current = Date.now())}
+        onPointerDown={() => (touchedAt.current = Date.now())}
         onScroll={(e) => {
           const d = e.currentTarget
-          stick.current = d.scrollHeight - d.scrollTop - d.clientHeight < 40 // user scrolled up = stop auto-follow
+          if (d.scrollHeight - d.scrollTop - d.clientHeight < 40) (stick.current = true), setBehind(false) // back at the newest line: follow again
+          else if (Date.now() - touchedAt.current < 1000) (stick.current = false), setBehind(true) // only the learner's own scroll stops following
         }}
-        className={`absolute inset-x-0 ${typing && live ? 'bottom-40' : 'bottom-24'} max-h-[30dvh] space-y-1.5 overflow-y-auto overscroll-contain scroll-smooth px-3 pt-10 [mask-image:linear-gradient(to_bottom,transparent,black_2.5rem)]`}
+        className={`absolute inset-x-0 ${typing && live ? 'bottom-40' : 'bottom-24'} max-h-[30dvh] space-y-1.5 overflow-y-auto overscroll-contain px-3 pt-10 [mask-image:linear-gradient(to_bottom,transparent,black_2.5rem)]`}
       >
         {lines.map((l, i) => (
           <p key={i} dir="auto" className={`w-fit max-w-[90%] rounded-lg px-3 py-1.5 text-sm leading-relaxed ${l.who === 'you' ? 'ml-auto bg-violet-600' : 'bg-white text-slate-900'}`}>
@@ -787,6 +807,12 @@ export default function App() {
           </p>
         ))}
       </div>
+      )}
+
+      {behind && status !== 'idle' && (
+        <button onClick={toLatest} className={`absolute left-1/2 z-10 -translate-x-1/2 ${typing && live ? 'bottom-[10.5rem]' : 'bottom-[6.5rem]'} rounded-full bg-white/95 px-3 py-1.5 text-xs font-semibold text-slate-900 shadow-lg animate-[fade_.2s_ease-out]`}>
+          ↓ Latest
+        </button>
       )}
 
       {error && <p className="absolute inset-x-3 bottom-24 rounded bg-red-600/90 px-3 py-1 text-xs">{error}</p>}
