@@ -25,7 +25,7 @@ Have real voice calls with Aria, a 3D tutor who lip-syncs, blinks, listens when 
 - **Daily practice** — 3-minute spaced-review cards for your new words, plus "Say it right" for your own corrected sentences with a word-by-word pronunciation score (Gemini key)
 - **Daily reminder** — one gentle notification at your time, skipped on days you already practised
 - **Type instead of talk** — ⌨️ during a call, for noisy or quiet places
-- **Share your progress** — level, streak and words, to any app
+- **Achievement cards** — after a lesson or from Progress, the app draws an image of your real score (XP, IELTS band, streak, badges) and shares it with the download link; the numbers come from your saved lessons, so they cannot be edited
 - **14 role-plays** — job interview, café, doctor, airport, visa interview, small talk…
 - **Teaching mode** (switch on the home screen) — Auto, Teacher (explains in your language, you practise in English), Hints, or English only; Auto uses less of your language as your level grows
 - **Smart subtitles** — sentences to repeat glow green, words to learn glow amber, and what you say in Urdu (or Hindi, Arabic…) is written in your own script; they follow the conversation, and scrolling up to re-read shows a "Latest" button

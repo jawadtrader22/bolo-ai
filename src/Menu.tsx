@@ -3,7 +3,8 @@ import { FOCUS, GOALS, INTERESTS, GOAL_XP, exportBackup, importBackup, prefsOf, 
 import { Chips } from './Onboarding'
 import UpdateCheck from './Update'
 import { useBack } from './back'
-import { getRemind, setRemind, share } from './native'
+import { getRemind, setRemind } from './native'
+import { SharePreview, type Card } from './ShareCard'
 
 type Props = {
   profile: Profile
@@ -135,8 +136,24 @@ export default function Menu(props: Props) {
 
 function Progress({ pr, profile }: { pr: ReturnType<typeof progress>; profile: Profile }) {
   const max = Math.max(profile.dailyMin, ...pr.week.map((d) => d.minutes))
+  const [shareCard, setShareCard] = useState<Card | null>(null)
+  const got = pr.badges.filter((b) => b.got)
+  const progressCard = (): Card => ({
+    kicker: 'MY ENGLISH PROGRESS',
+    title: `Level ${pr.level} · ${pr.rank}`,
+    sub: `${profile.name}${profile.level !== 'test' ? ` · English ${profile.level}` : ''}`,
+    hero: { value: pr.xp.toLocaleString('en'), label: `XP · ${pr.levelSpan - pr.levelXp} to level ${pr.level + 1}`, progress: pr.levelXp / pr.levelSpan },
+    stats: [
+      ['🔥', String(pr.best), 'Best streak (days)'],
+      ['🧠', String(pr.words), 'New words'],
+      ['⏱️', String(pr.minutes), 'Minutes spoken'],
+    ],
+    chips: pr.badges.map((b) => [b.icon, b.got]),
+    chipsLabel: `${got.length} of ${pr.badges.length} badges earned`,
+  })
   return (
     <>
+      {shareCard && <SharePreview card={shareCard} onClose={() => setShareCard(null)} />}
       <div className="rounded-2xl bg-gradient-to-br from-emerald-600/50 via-sky-600/40 to-violet-600/50 p-5">
         <div className="flex items-center gap-4">
           <div className="grid size-16 place-items-center rounded-full bg-white/15 text-2xl font-bold">{pr.level}</div>
@@ -154,7 +171,7 @@ function Progress({ pr, profile }: { pr: ReturnType<typeof progress>; profile: P
       </div>
 
       <button
-        onClick={() => share(`I'm level ${pr.level} (${pr.rank}) on Bolo AI 🔥 ${pr.best}-day best streak, ${pr.words} new English words, ${pr.minutes} minutes of speaking practice!`)}
+        onClick={() => setShareCard(progressCard())}
         className="w-full rounded-full bg-white/10 py-2.5 font-semibold"
       >
         📤 Share my progress

@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { xpOf, type Session } from './store'
-import { getRemind, share } from './native'
+import { getRemind } from './native'
+import { SharePreview, type Card } from './ShareCard'
 import { useBack } from './back'
 
 type Props = { s: Session; name: string; onClose(): void; onPractice(): void; onRemind(): Promise<boolean> }
@@ -12,6 +13,20 @@ export default function Report({ s, name, onClose, onPractice, onRemind }: Props
   const noRemind = () => (localStorage.setItem('bolo.remindAsked', '1'), setAskRemind(false))
   const scores = s.scores && Object.entries(s.scores)
   const title = s.scenario?.startsWith('Course: ') ? [...(s.done ?? []), s.scenario.slice(8)].join(' → ') : s.scenario
+  const [card, setCard] = useState<Card | null>(null)
+  const lessonCard = (): Card => ({
+    kicker: 'LESSON COMPLETE',
+    title: title && title !== 'Free talk' ? title : 'English speaking practice',
+    sub: `${name}${s.level && s.level !== 'test' ? ` · English ${s.level}` : ''}`,
+    hero: { value: `+${xpOf(s)}`, label: 'XP earned' },
+    hero2: s.band ? { value: s.band.toFixed(1), label: 'IELTS speaking band (est.)' } : undefined,
+    stats: [
+      ['⏱️', String(Math.max(1, Math.round(s.minutes))), 'Minutes spoken'],
+      ['🧠', String(s.newWords.length), 'New words'],
+      ['✅', String(s.mistakes.length), 'Mistakes fixed'],
+    ],
+    bars: s.scores && Object.entries(s.scores).map(([k, v]) => [k[0].toUpperCase() + k.slice(1), v]),
+  })
 
   return (
     <div role="dialog" aria-modal="true" className="fixed inset-0 z-40 flex items-end bg-black/60 backdrop-blur-sm sm:items-center sm:justify-center">
@@ -87,7 +102,7 @@ export default function Report({ s, name, onClose, onPractice, onRemind }: Props
 
         <div className="grid grid-cols-3 gap-2">
           <button
-            onClick={() => share(`I just finished an English speaking lesson with my AI tutor on Bolo AI${s.band ? ` (IELTS band ≈ ${s.band})` : ''} and earned ${xpOf(s)} XP! 🎉 — ${name}`)}
+            onClick={() => setCard(lessonCard())}
             className="rounded-full bg-white/10 py-2.5"
           >
             Share
@@ -99,6 +114,7 @@ export default function Report({ s, name, onClose, onPractice, onRemind }: Props
           )}
           <button onClick={onClose} className="rounded-full bg-emerald-600 py-2.5 font-semibold">Done</button>
         </div>
+        {card && <SharePreview card={card} onClose={() => setCard(null)} />}
       </div>
     </div>
   )

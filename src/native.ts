@@ -1,15 +1,27 @@
 import { LocalNotifications } from '@capacitor/local-notifications'
 import { Share } from '@capacitor/share'
+import { Capacitor } from '@capacitor/core'
+import { Directory, Filesystem } from '@capacitor/filesystem'
 
 export const SITE = 'https://jawadtrader22.github.io/bolo-ai/'
 
-/** Share text via the phone's share sheet (browser: Web Share, else copy). */
-export async function share(text: string) {
+/** Share a PNG (data URL) with a short text: phone share sheet, Web Share with files, or download + copy. */
+export async function shareImage(dataUrl: string, text: string) {
+  const b64 = dataUrl.split(',')[1]
   try {
-    await Share.share({ text, url: SITE, dialogTitle: 'Share' })
-  } catch {
-    await navigator.clipboard?.writeText(`${text} ${SITE}`)
-    alert('Copied! Paste it anywhere to share.')
+    if (Capacitor.isNativePlatform()) {
+      const { uri } = await Filesystem.writeFile({ path: 'bolo-achievement.png', data: b64, directory: Directory.Cache })
+      await Share.share({ text, files: [uri], dialogTitle: 'Share your achievement' })
+      return
+    }
+    const file = new File([await (await fetch(dataUrl)).blob()], 'bolo-achievement.png', { type: 'image/png' })
+    if (navigator.canShare?.({ files: [file] })) return void (await navigator.share({ files: [file], text }))
+    const a = Object.assign(document.createElement('a'), { href: dataUrl, download: 'bolo-achievement.png' })
+    a.click()
+    await navigator.clipboard?.writeText(text)
+    alert('Image saved. The link is copied: paste it with the image.')
+  } catch (e) {
+    if ((e as Error).name !== 'AbortError' && !/cancel/i.test(String(e))) alert('Could not share: ' + (e as Error).message)
   }
 }
 
